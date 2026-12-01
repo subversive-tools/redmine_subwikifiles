@@ -339,6 +339,53 @@
       return 0;
     }
 
+    var editorMirror = document.createElement('div');
+    editorMirror.className = 'swf-textarea-mirror';
+    editorMirror.setAttribute('aria-hidden', 'true');
+    editor.insertBefore(editorMirror, textarea.nextSibling);
+
+    function clearEditorHighlight() {
+      editorMirror.classList.remove('swf-active');
+      editorMirror.textContent = '';
+    }
+
+    function syncEditorMirrorGeometry() {
+      var cs = window.getComputedStyle(textarea);
+      var props = [
+        'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight',
+        'letterSpacing', 'wordSpacing', 'textIndent', 'tabSize', 'boxSizing',
+        'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+        'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+        'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle'
+      ];
+      for (var i = 0; i < props.length; i++) {
+        editorMirror.style[props[i]] = cs[props[i]];
+      }
+      editorMirror.style.top = textarea.offsetTop + 'px';
+      editorMirror.style.left = textarea.offsetLeft + 'px';
+      editorMirror.style.width = textarea.offsetWidth + 'px';
+      editorMirror.style.height = textarea.offsetHeight + 'px';
+      editorMirror.scrollTop = textarea.scrollTop;
+    }
+
+    function highlightEditorRange(mdStart, mdEnd) {
+      var val = textarea.value;
+      if (mdStart < 0 || mdEnd <= mdStart || mdEnd > val.length) {
+        clearEditorHighlight();
+        return;
+      }
+      syncEditorMirrorGeometry();
+      editorMirror.textContent = '';
+      editorMirror.appendChild(document.createTextNode(val.slice(0, mdStart)));
+      var mark = document.createElement('mark');
+      mark.className = HIGHLIGHT_NAME;
+      mark.textContent = val.slice(mdStart, mdEnd);
+      editorMirror.appendChild(mark);
+      editorMirror.appendChild(document.createTextNode(val.slice(mdEnd) + '\n'));
+      editorMirror.classList.add('swf-active');
+      editorMirror.scrollTop = textarea.scrollTop;
+    }
+
     function scrollTextareaToOffset(charOffset) {
       var val = textarea.value;
       var totalLines = val.split('\n').length;
@@ -355,12 +402,18 @@
     function syncSelectionFromPreview() {
       if (!block.classList.contains('swf-split') || syncingSelection) return;
       var sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+        clearEditorHighlight();
+        return;
+      }
       var range = sel.getRangeAt(0);
       if (!preview.contains(range.startContainer) || !preview.contains(range.endContainer)) return;
 
       var selectedText = sel.toString().trim();
-      if (!selectedText) return;
+      if (!selectedText) {
+        clearEditorHighlight();
+        return;
+      }
 
       clearPreviewHighlight();
       var prevData = collectPreviewText(preview);
@@ -369,7 +422,10 @@
 
       var mdStripped = stripMarkdownWithMap(textarea.value);
       var match = findBestMatch(mdStripped.text, selectedText, ratio);
-      if (!match || match.start >= mdStripped.map.length || match.end - 1 >= mdStripped.map.length) return;
+      if (!match || match.start >= mdStripped.map.length || match.end - 1 >= mdStripped.map.length) {
+        clearEditorHighlight();
+        return;
+      }
 
       var mdStart = mdStripped.map[match.start];
       var mdEnd = mdStripped.map[match.end - 1] + 1;
@@ -378,6 +434,7 @@
       try {
         textarea.setSelectionRange(mdStart, mdEnd);
         scrollTextareaToOffset(mdStart);
+        highlightEditorRange(mdStart, mdEnd);
       } finally {
         window.requestAnimationFrame(function () { syncingSelection = false; });
       }
@@ -541,6 +598,7 @@
       if (timer) { clearTimeout(timer); timer = null; }
       if (ctrl && typeof ctrl.abort === 'function') ctrl.abort();
       clearPreviewHighlight();
+      clearEditorHighlight();
       block.classList.remove('swf-split');
       syncTabSelection(false);
       preview.style.height = '';
@@ -730,12 +788,21 @@
       attachRweTop();
     }).observe(block, { childList: true, subtree: true });
 
-    textarea.addEventListener('input', scheduleRender);
-    textarea.addEventListener('scroll', syncScrollFromEditor);
+    textarea.addEventListener('input', function () {
+      clearEditorHighlight();
+      scheduleRender();
+    });
+    textarea.addEventListener('scroll', function () {
+      if (editorMirror.classList.contains('swf-active')) {
+        editorMirror.scrollTop = textarea.scrollTop;
+      }
+      syncScrollFromEditor();
+    });
     preview.addEventListener('scroll', syncScrollFromPreview);
 
     var editorSelRaf = null;
     function scheduleEditorSelSync() {
+      clearEditorHighlight();
       if (editorSelRaf) window.cancelAnimationFrame(editorSelRaf);
       editorSelRaf = window.requestAnimationFrame(function () {
         editorSelRaf = null;
@@ -745,6 +812,7 @@
     textarea.addEventListener('select', scheduleEditorSelSync);
     textarea.addEventListener('mouseup', scheduleEditorSelSync);
     textarea.addEventListener('keyup', scheduleEditorSelSync);
+    textarea.addEventListener('focus', clearEditorHighlight);
 
     var previewSelTimer = null;
     function schedulePreviewSelSync() {
@@ -756,7 +824,10 @@
     document.addEventListener('selectionchange', function () {
       if (!block.classList.contains('swf-split') || syncingSelection) return;
       var sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+        clearEditorHighlight();
+        return;
+      }
       if (preview.contains(sel.anchorNode) && preview.contains(sel.focusNode)) {
         schedulePreviewSelSync();
       }

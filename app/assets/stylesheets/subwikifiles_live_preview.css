@@ -8,6 +8,7 @@
 }
 
 .jstBlock.swf-split .jstEditor {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: 0;
@@ -100,6 +101,29 @@
 .jstBlock.swf-split .jstEditor .wiki-preview.swf-split-preview mark.swf-sel-highlight {
   background-color: rgba(255, 213, 79, 0.5);
   color: inherit;
+  border-radius: 2px;
+  padding: 0;
+}
+.jstBlock .swf-textarea-mirror {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  color: transparent;
+  background: transparent;
+  border-color: transparent !important;
+  z-index: 2;
+  margin: 0;
+}
+.jstBlock.swf-split .swf-textarea-mirror.swf-active {
+  display: block;
+}
+.jstBlock.swf-split .swf-textarea-mirror mark.swf-sel-highlight {
+  background-color: rgba(255, 213, 79, 0.45);
+  color: transparent;
   border-radius: 2px;
   padding: 0;
 }
