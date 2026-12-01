@@ -431,6 +431,7 @@ module RedmineSubwikifiles
       Rails.logger.info "RedmineSubwikifiles: build_folder_js called. Context: proj_list=#{is_projects_list}, new_proj=#{is_new_project_page}, project=#{project&.identifier}"
       
       all_folders = []
+      missing_projects_to_check = []
       
       # FIX SCOPE: 
       # If we are in a project context, we ONLY scan that project's subfolders.
@@ -445,6 +446,7 @@ module RedmineSubwikifiles
             f[:parent_project_id] = project.identifier
           end
           all_folders.concat(project_folders)
+          missing_projects_to_check.concat([project] + project.children.active.to_a)
         end
       elsif is_projects_list || is_new_project_page
         # Scenario B: Global Context / Project List -> Scan global and/or all projects
@@ -471,58 +473,113 @@ module RedmineSubwikifiles
             p_folders = p_scanner.scan_all_folders
             p_folders.each { |f| f[:parent_project_id] = proj.identifier }
             all_folders.concat(p_folders)
+            missing_projects_to_check << proj
           end
         end
       end
+
+      all_missing = RedmineSubwikifiles::FolderScanner.scan_missing_folders(missing_projects_to_check.uniq)
       
-      Rails.logger.info "RedmineSubwikifiles: Total folders found: #{all_folders.count}"
-      return '' if all_folders.empty?
+      Rails.logger.info "RedmineSubwikifiles: Total folders found: #{all_folders.count}, missing: #{all_missing.count}"
+      return '' if all_folders.empty? && all_missing.empty?
       
-      project_names = Project.where(identifier: all_folders.map { |f| f[:parent_project_id] }.compact.uniq).pluck(:identifier, :name).to_h
+      parent_ids = (all_folders.map { |f| f[:parent_project_id] } + all_missing.map { |m| m[:parent_project_id] }).compact.uniq
+      project_names = Project.where(identifier: parent_ids).pluck(:identifier, :name).to_h
+      t = ->(k, **o) { I18n.t("redmine_subwikifiles.folder_ui.#{k}", **o) }
+
+      format_summaries = lambda do |c|
+        tree_parts = []
+        tree_parts << t.(:count_subprojects, count: c[:subprojects]) if c[:subprojects].to_i > 0
+        tree_parts << t.(:count_pages, count: c[:pages]) if c[:pages].to_i > 0
+        tree_parts << t.(:count_files, count: c[:files]) if c[:files].to_i > 0
+        summary_tree = tree_parts.any? ? tree_parts.join(' · ') : t.(:count_empty)
+
+        only_parts = []
+        only_parts << t.(:count_pages, count: c[:direct_pages]) if c[:direct_pages].to_i > 0
+        only_parts << t.(:count_files, count: c[:direct_files]) if c[:direct_files].to_i > 0
+        summary_only = only_parts.any? ? only_parts.join(' · ') : t.(:count_empty)
+        [summary_tree, summary_only]
+      end
+
       folder_data = all_folders.map do |f|
         safe_id = Base64.strict_encode64("#{f[:parent_project_id] || 'global'}-#{f[:name]}").gsub(/[^a-zA-Z0-9]/, '')
+        c = f[:counts] || RedmineSubwikifiles::FolderScanner.summarize_tree(f[:path])
+        summary_tree, summary_only = format_summaries.call(c)
+
         {
           id: safe_id,
           name: f[:name],
           path: f[:path],
           project_id: f[:parent_project_id],
-          project_name: project_names[f[:parent_project_id]]
+          project_name: project_names[f[:parent_project_id]],
+          counts: c,
+          summary_tree: summary_tree,
+          summary_only: summary_only
+        }
+      end
+
+      missing_data = all_missing.map do |m|
+        c = m[:counts]
+        summary_tree, summary_only = format_summaries.call(c)
+        {
+          project_id: m[:project_id],
+          name: m[:name],
+          path: m[:path],
+          parent_project_id: m[:parent_project_id],
+          parent_project_name: project_names[m[:parent_project_id]],
+          counts: c,
+          summary_tree: summary_tree,
+          summary_only: summary_only
         }
       end
 
       # Icons/buttons rendered like Redmine's own links so every theme styles them
       view = controller.view_context
       icon = ->(name, label) { view.respond_to?(:sprite_icon) ? view.sprite_icon(name, label).to_s : ERB::Util.html_escape(label) }
-      t = ->(k, **o) { I18n.t("redmine_subwikifiles.folder_ui.#{k}", **o) }
       only_parent = folder_data.map { |f| f[:project_id] }.uniq
       title =
-        if only_parent.size == 1 && only_parent.first
+        if folder_data.empty?
+          ''
+        elsif only_parent.size == 1 && only_parent.first
           t.(:title_project, count: folder_data.size, project: project_names[only_parent.first])
         else
           t.(:title_global, count: folder_data.size)
         end
+      missing_title = missing_data.any? ? t.(:missing_title, count: missing_data.size) : ''
       ui = {
         title: title,
+        missing_title: missing_title,
         create: t.(:create),
         create_html: icon.('add', t.(:create)),
+        restore_html: icon.('reload', t.(:restore)),
         ignore_html: icon.('close', t.(:ignore)),
         folder_html: view.respond_to?(:sprite_icon) ? view.sprite_icon('folder').to_s : '',
+        scope_only: t.(:scope_only),
+        scope_tree: t.(:scope_tree),
+        scope_tip_only: t.(:scope_tip_only),
+        scope_tip_tree: t.(:scope_tip_tree),
         create_tip_global: t.(:create_tip_global),
         create_tip_sub: t.(:create_tip_sub),
+        restore_tip: t.(:restore_tip),
+        dismiss_tip: t.(:dismiss_tip),
         ignore_tip: t.(:ignore_tip),
         in_project: t.(:in_project),
         created: t.(:created),
+        created_subprojects: t.(:created_subprojects),
+        restored: t.(:restored),
+        dismissed: t.(:dismissed),
         ignored: t.(:ignored),
         working: t.(:working),
         error: t.(:error)
       }
 
       js_code = <<~JS
-        /* RedmineSubwikifiles: new folder question */
+        /* RedmineSubwikifiles: new & missing folder prompts */
         (function() {
           if (window.swFolderPrompt) return;
           window.swFolderPrompt = true;
           var folders = #{folder_data.to_json};
+          var missing = #{missing_data.to_json};
           var ui = #{ui.to_json};
 
           function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -560,18 +617,140 @@ module RedmineSubwikifiles
             }
             if (!targetUl) return;
             var li = document.createElement('li');
-            li.className = 'expanded';
+            li.className = 'expanded swf-newly-added';
             var iconHref = ((sidebar.querySelector('use') || { getAttribute: function () { return ''; } }).getAttribute('href') || '').split('#')[0] + '#icon--folder';
             li.innerHTML = '<div class="node-label-container"><span class="expand-icon-spacer"></span>' +
               '<a class="wiki-page-link type-project" href="/projects/' + esc(identifier) + '">' +
               '<svg class="subnav-icon subnav-icon-folder" aria-hidden="true"><use href="' + iconHref + '"></use></svg>' +
               '<span>' + esc(name) + '</span></a></div>';
             targetUl.appendChild(li);
+            return li;
           }
 
-          function finish(row, html) {
-            row.querySelector('.swf-folder-actions').innerHTML = html;
-            row.classList.add('swf-folder-done');
+          function addProjectsIndexEntry(name, identifier, parentIdentifier) {
+            var board = document.querySelector('#projects-index');
+            if (!board && !document.querySelector('table.list.projects')) {
+              var nodata = document.querySelector('#content p.nodata');
+              if (nodata) {
+                board = document.createElement('div');
+                board.id = 'projects-index';
+                nodata.parentNode.replaceChild(board, nodata);
+              }
+            }
+            if (board) {
+              var linkHtml = '<a class="project leaf" href="/projects/' + esc(identifier) + '">' + esc(name) + '</a>';
+              if (parentIdentifier) {
+                var parentLink = board.querySelector('a.project[href$="/projects/' + parentIdentifier + '"]');
+                var parentLi = parentLink && parentLink.closest('li');
+                if (parentLi) {
+                  var parentDiv = parentLi.querySelector(':scope > div');
+                  if (parentDiv) {
+                    var pLink = parentDiv.querySelector('a.project');
+                    if (pLink) { pLink.classList.remove('leaf'); pLink.classList.add('parent'); }
+                  }
+                  var childUl = parentLi.querySelector(':scope > ul.projects');
+                  if (!childUl) {
+                    childUl = document.createElement('ul');
+                    childUl.className = 'projects';
+                    parentLi.appendChild(childUl);
+                  }
+                  var childLi = document.createElement('li');
+                  childLi.className = 'child swf-newly-added';
+                  childLi.innerHTML = '<div class="child">' + linkHtml + '</div>';
+                  childUl.appendChild(childLi);
+                  return childLi;
+                }
+              }
+              var rootUl = board.querySelector('ul.projects.root');
+              if (!rootUl) {
+                var nodata = document.querySelector('#content p.nodata');
+                if (nodata) nodata.parentNode.removeChild(nodata);
+                rootUl = document.createElement('ul');
+                rootUl.className = 'projects root';
+                board.appendChild(rootUl);
+              }
+              var rootLi = document.createElement('li');
+              rootLi.className = 'root swf-newly-added';
+              rootLi.innerHTML = '<div class="root">' + linkHtml + '</div>';
+              rootUl.appendChild(rootLi);
+              return rootLi;
+            }
+
+            var tableBody = document.querySelector('table.list.projects tbody');
+            if (tableBody) {
+              var tr = document.createElement('tr');
+              var cols = document.querySelectorAll('table.list.projects thead th').length || 1;
+              if (parentIdentifier) {
+                var pAnchor = tableBody.querySelector('td.name a[href$="/projects/' + parentIdentifier + '"]');
+                var pRow = pAnchor && pAnchor.closest('tr');
+                if (pRow) {
+                  var m = pRow.className.match(/idnt-(\d+)/);
+                  var lvl = m ? (+m[1] + 1) : 1;
+                  tr.className = 'odd project child leaf idnt idnt-' + lvl + ' swf-newly-added';
+                  var html = '<td class="name"><span href="/projects/' + esc(identifier) + '"><a class="project leaf" href="/projects/' + esc(identifier) + '">' + esc(name) + '</a></span></td>';
+                  for (var c = 1; c < cols; c++) html += '<td></td>';
+                  tr.innerHTML = html;
+                  pRow.parentNode.insertBefore(tr, pRow.nextSibling);
+                  return tr;
+                }
+              }
+              tr.className = 'odd project root leaf swf-newly-added';
+              var rowHtml = '<td class="name"><span><a class="project root leaf" href="/projects/' + esc(identifier) + '">' + esc(name) + '</a></span></td>';
+              for (var k = 1; k < cols; k++) rowHtml += '<td></td>';
+              tr.innerHTML = rowHtml;
+              tableBody.appendChild(tr);
+              return tr;
+            }
+            return null;
+          }
+
+          function removeProjectEntries(identifier) {
+            var board = document.querySelector('#projects-index');
+            if (board) {
+              var link = board.querySelector('a.project[href$="/projects/' + identifier + '"]');
+              var li = link && link.closest('li');
+              if (li) {
+                var ul = li.parentNode;
+                ul.removeChild(li);
+                if (ul && ul.classList.contains('projects') && !ul.classList.contains('root') && !ul.querySelector('li')) {
+                  var parentLi = ul.closest('li');
+                  ul.parentNode.removeChild(ul);
+                  var pLink = parentLi && parentLi.querySelector(':scope > div a.project');
+                  if (pLink) { pLink.classList.remove('parent'); pLink.classList.add('leaf'); }
+                }
+              }
+            }
+            var tableBody = document.querySelector('table.list.projects tbody');
+            if (tableBody) {
+              var tLink = tableBody.querySelector('td.name a[href$="/projects/' + identifier + '"]');
+              var tr = tLink && tLink.closest('tr');
+              if (tr && tr.parentNode) tr.parentNode.removeChild(tr);
+            }
+            var sidebar = document.querySelector('#mini-wiki-sidebar');
+            if (sidebar) {
+              var sLink = sidebar.querySelector('a.type-project[href$="/projects/' + identifier + '"]');
+              var sLi = sLink && sLink.closest('li');
+              if (sLi && sLi.parentNode) sLi.parentNode.removeChild(sLi);
+            }
+          }
+
+          function finish(row) {
+            var ul = row.parentNode;
+            if (ul) ul.removeChild(row);
+            if (ul && !ul.querySelector('.swf-folder')) {
+              var prev = ul.previousElementSibling;
+              if (prev && prev.classList.contains('swf-folder-title')) {
+                prev.parentNode.removeChild(prev);
+              }
+              if (ul.parentNode) ul.parentNode.removeChild(ul);
+            }
+            var box = document.querySelector('.swf-folder-prompt');
+            if (box && !box.querySelector('.swf-folder')) {
+              if (box.parentNode) box.parentNode.removeChild(box);
+            } else if (box) {
+              var firstTitle = box.querySelector('.swf-folder-title');
+              if (firstTitle) firstTitle.classList.remove('swf-folder-title-sep');
+            }
           }
 
           function act(row, f, kind) {
@@ -583,18 +762,23 @@ module RedmineSubwikifiles
             var ctx = projectContext(f);
             var base = ctx ? '/projects/' + encodeURIComponent(ctx) + '/subwikifiles/' : '/subwikifiles/';
             var url = base + (kind === 'create' ? 'create_subproject_from_folder' : 'orphan_folder');
-            post(url, { folder_name: f.name, folder_path: f.path }).then(function (d) {
+            var recursive = row.getAttribute('data-recursive') !== '0';
+            post(url, { folder_name: f.name, folder_path: f.path, recursive: recursive }).then(function (d) {
               if (!d.success) throw new Error(d.error || '?');
-              msg.textContent = '';
+              finish(row);
               if (kind === 'create') {
-                finish(row, '✓ ' + esc(ui.created) + ' <a href="/projects/' + esc(d.project_id) + '">' + esc(f.name) + '</a>');
-                addSidebarProject(f.name, d.project_id, ctx);
-              } else {
-                finish(row, esc(ui.ignored));
-              }
-              var box = document.querySelector('.swf-folder-prompt');
-              if (box && !box.querySelector('.swf-folder:not(.swf-folder-done)')) {
-                setTimeout(function () { box.parentNode && box.parentNode.removeChild(box); }, 4000);
+                var list = (d.created_projects && d.created_projects.length) ? d.created_projects : [{ name: f.name, identifier: d.project_id, parent_identifier: ctx }];
+                var firstAddedEl = null;
+                list.forEach(function (p) {
+                  var sEl = addSidebarProject(p.name, p.identifier, p.parent_identifier);
+                  var pEl = addProjectsIndexEntry(p.name, p.identifier, p.parent_identifier);
+                  if (!firstAddedEl) firstAddedEl = pEl || sEl;
+                });
+                if (firstAddedEl && firstAddedEl.scrollIntoView) {
+                  setTimeout(function () {
+                    firstAddedEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }, 60);
+                }
               }
             }).catch(function (e) {
               actions.removeAttribute('data-working');
@@ -603,30 +787,123 @@ module RedmineSubwikifiles
             });
           }
 
+          function actMissing(row, m, kind) {
+            var actions = row.querySelector('.swf-folder-actions');
+            if (actions.getAttribute('data-working')) return;
+            actions.setAttribute('data-working', '1');
+            var msg = row.querySelector('.swf-folder-msg');
+            msg.textContent = ui.working;
+            var url = '/projects/' + encodeURIComponent(m.project_id) + '/subwikifiles/' +
+              (kind === 'restore' ? 'restore_project_folder' : 'dismiss_missing_project');
+            var recursive = row.getAttribute('data-recursive') !== '0';
+            post(url, { recursive: recursive }).then(function (d) {
+              if (!d.success) throw new Error(d.error || '?');
+              if (kind !== 'restore') {
+                var removed = d.removed_projects || [m.project_id];
+                removed.forEach(function (id) { removeProjectEntries(id); });
+                var parts = location.pathname.split('/'), idx = parts.indexOf('projects');
+                var currentProj = idx >= 0 && parts.length > idx + 1 ? parts[idx + 1] : null;
+                if (currentProj && removed.indexOf(currentProj) >= 0) {
+                  location.href = m.parent_project_id ? ('/projects/' + encodeURIComponent(m.parent_project_id)) : '/projects';
+                  return;
+                }
+              }
+              finish(row);
+            }).catch(function (e) {
+              actions.removeAttribute('data-working');
+              msg.textContent = fmt(ui.error, { error: e.message });
+              msg.classList.add('swf-folder-err');
+            });
+          }
+
+          function buildScopeChoice(item) {
+            var hasSub = item.counts && item.counts.subprojects > 0;
+            if (!hasSub) return '';
+            return '<span class="swf-folder-scope">' +
+              '<button type="button" data-rec="0" title="' + esc(ui.scope_tip_only) + '">' + esc(ui.scope_only) + '</button>' +
+              '<button type="button" data-rec="1" class="swf-on" title="' + esc(fmt(ui.scope_tip_tree, { count: item.counts.subprojects })) + '">' +
+                esc(fmt(ui.scope_tree, { count: item.counts.subprojects })) + '</button>' +
+            '</span>';
+          }
+
+          function bindScopeToggle(row, item) {
+            var statsEl = row.querySelector('.swf-folder-stats');
+            Array.prototype.forEach.call(row.querySelectorAll('.swf-folder-scope button'), function (b) {
+              b.onclick = function () {
+                var rec = b.getAttribute('data-rec') === '1';
+                row.setAttribute('data-recursive', rec ? '1' : '0');
+                Array.prototype.forEach.call(row.querySelectorAll('.swf-folder-scope button'), function (x) {
+                  x.classList.toggle('swf-on', x === b);
+                });
+                if (statsEl) statsEl.textContent = '(' + (rec ? item.summary_tree : item.summary_only) + ')';
+              };
+            });
+          }
+
           function inject() {
             if (document.querySelector('.swf-folder-prompt')) return;
-            var cnt = document.querySelector('#projects-index') || document.querySelector('#content');
+            var cnt = document.querySelector('#content');
             if (!cnt) return;
             var box = document.createElement('div');
             box.className = 'flash warning swf-folder-prompt';
-            var multiParent = folders.some(function (f) { return f.project_id !== folders[0].project_id; });
-            var html = '<div class="swf-folder-title">' + esc(ui.title) + '</div><ul class="swf-folder-list">';
-            folders.forEach(function (f, i) {
-              var tip = f.project_id ? fmt(ui.create_tip_sub, { name: f.name, project: f.project_name || f.project_id }) : fmt(ui.create_tip_global, { name: f.name });
-              html += '<li class="swf-folder" data-i="' + i + '">' +
-                '<span class="swf-folder-name" title="' + esc(f.path) + '">' + ui.folder_html + esc(f.name) + '</span>' +
-                (multiParent && f.project_id ? '<span class="swf-folder-parent">' + esc(fmt(ui.in_project, { project: f.project_name || f.project_id })) + '</span>' : '') +
-                '<span class="swf-folder-actions">' +
-                  '<button type="button" class="swf-folder-create" title="' + esc(tip) + '">' + esc(ui.create) + '</button>' +
-                  '<a href="#" class="icon icon-close swf-folder-ignore" title="' + esc(ui.ignore_tip) + '">' + ui.ignore_html + '</a>' +
-                '</span><span class="swf-folder-msg"></span></li>';
-            });
-            box.innerHTML = html + '</ul>';
-            cnt.insertBefore(box, cnt.firstChild);
-            Array.prototype.forEach.call(box.querySelectorAll('.swf-folder'), function (row) {
+            var html = '';
+
+            if (folders.length > 0) {
+              var multiParent = folders.some(function (f) { return f.project_id !== folders[0].project_id; });
+              html += '<div class="swf-folder-title">' + esc(ui.title) + '</div><ul class="swf-folder-list">';
+              folders.forEach(function (f, i) {
+                var hasSub = f.counts && f.counts.subprojects > 0;
+                var tip = f.project_id ? fmt(ui.create_tip_sub, { name: f.name, project: f.project_name || f.project_id }) : fmt(ui.create_tip_global, { name: f.name });
+                html += '<li class="swf-folder swf-folder-new" data-i="' + i + '" data-recursive="' + (hasSub ? '1' : '0') + '">' +
+                  '<span class="swf-folder-name" title="' + esc(f.path) + '">' + ui.folder_html + esc(f.name) + '</span>' +
+                  '<span class="swf-folder-stats">(' + esc(hasSub ? f.summary_tree : f.summary_only) + ')</span>' +
+                  (multiParent && f.project_id ? '<span class="swf-folder-parent">' + esc(fmt(ui.in_project, { project: f.project_name || f.project_id })) + '</span>' : '') +
+                  '<span class="swf-folder-actions">' +
+                    buildScopeChoice(f) +
+                    '<button type="button" class="swf-folder-create" title="' + esc(tip) + '">' + ui.create_html + '</button>' +
+                    '<a href="#" class="icon icon-close swf-folder-ignore" title="' + esc(ui.ignore_tip) + '">' + ui.ignore_html + '</a>' +
+                  '</span><span class="swf-folder-msg"></span></li>';
+              });
+              html += '</ul>';
+            }
+
+            if (missing.length > 0) {
+              html += '<div class="swf-folder-title' + (folders.length > 0 ? ' swf-folder-title-sep' : '') + '">' + esc(ui.missing_title) + '</div><ul class="swf-folder-list">';
+              missing.forEach(function (m, i) {
+                var hasSub = m.counts && m.counts.subprojects > 0;
+                var rTip = fmt(ui.restore_tip, { name: m.name });
+                var dTip = fmt(ui.dismiss_tip, { name: m.name });
+                html += '<li class="swf-folder swf-folder-missing" data-mi="' + i + '" data-recursive="' + (hasSub ? '1' : '0') + '">' +
+                  '<span class="swf-folder-name" title="' + esc(m.path) + '">' + ui.folder_html + esc(m.name) + '</span>' +
+                  '<span class="swf-folder-stats">(' + esc(hasSub ? m.summary_tree : m.summary_only) + ')</span>' +
+                  (m.parent_project_id ? '<span class="swf-folder-parent">' + esc(fmt(ui.in_project, { project: m.parent_project_name || m.parent_project_id })) + '</span>' : '') +
+                  '<span class="swf-folder-actions">' +
+                    buildScopeChoice(m) +
+                    '<button type="button" class="swf-folder-create swf-folder-restore" title="' + esc(rTip) + '">' + ui.restore_html + '</button>' +
+                    '<a href="#" class="icon icon-close swf-folder-ignore swf-folder-dismiss" title="' + esc(dTip) + '">' + ui.ignore_html + '</a>' +
+                  '</span><span class="swf-folder-msg"></span></li>';
+              });
+              html += '</ul>';
+            }
+
+            box.innerHTML = html;
+            var projectsIdx = cnt.querySelector('#projects-index');
+            if (projectsIdx && projectsIdx.parentNode === cnt) {
+              cnt.insertBefore(box, projectsIdx);
+            } else {
+              cnt.insertBefore(box, cnt.firstChild);
+            }
+            Array.prototype.forEach.call(box.querySelectorAll('.swf-folder-new'), function (row) {
               var f = folders[+row.getAttribute('data-i')];
+              bindScopeToggle(row, f);
               row.querySelector('.swf-folder-create').onclick = function () { act(row, f, 'create'); };
               row.querySelector('.swf-folder-ignore').onclick = function (e) { e.preventDefault(); act(row, f, 'ignore'); };
+            });
+            Array.prototype.forEach.call(box.querySelectorAll('.swf-folder-missing'), function (row) {
+              var m = missing[+row.getAttribute('data-mi')];
+              bindScopeToggle(row, m);
+              row.querySelector('.swf-folder-restore').onclick = function () { actMissing(row, m, 'restore'); };
+              row.querySelector('.swf-folder-dismiss').onclick = function (e) { e.preventDefault(); actMissing(row, m, 'dismiss'); };
             });
           }
 
@@ -642,18 +919,51 @@ module RedmineSubwikifiles
     # (box = Redmine's "flash warning", button = native button, ignore = icon link).
     def build_folder_css(controller)
       <<~CSS
-        .swf-folder-prompt .swf-folder-title { font-weight: bold; margin-bottom: 4px; }
+        div.flash.swf-folder-prompt { padding: 10px 14px; }
+        div.flash.swf-folder-prompt svg.icon-svg { margin-left: 0; margin-right: 4px; vertical-align: -2px; }
+        .swf-folder-prompt .swf-folder-title { font-weight: bold; margin-bottom: 6px; }
+        .swf-folder-prompt .swf-folder-title-sep { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(0,0,0,.12); }
         .swf-folder-prompt .swf-folder-list { list-style: none; margin: 0; padding: 0; }
-        .swf-folder-prompt .swf-folder { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 3px 0; }
-        .swf-folder-prompt .swf-folder-name { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; min-width: 140px; }
-        .swf-folder-prompt .swf-folder-name svg { width: 16px; height: 16px; }
+        .swf-folder-prompt .swf-folder { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 4px 0; }
+        .swf-folder-prompt .swf-folder-name { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+        .swf-folder-prompt .swf-folder-name svg { width: 16px; height: 16px; margin: 0; }
+        .swf-folder-prompt .swf-folder-stats { opacity: .85; font-size: 0.92em; font-weight: normal; }
         .swf-folder-prompt .swf-folder-parent { opacity: .75; font-size: 0.9em; }
         .swf-folder-prompt .swf-folder-actions { display: inline-flex; align-items: center; gap: 10px; }
-        .swf-folder-prompt .swf-folder-create { margin: 0; }
+        .swf-folder-prompt .swf-folder-scope { display: inline-flex; border: 1px solid rgba(0,0,0,.22); border-radius: 5px; overflow: hidden; }
+        .swf-folder-prompt .swf-folder-scope button {
+          border: 0; border-right: 1px solid rgba(0,0,0,.18); background: rgba(255,255,255,.75); color: #24292f;
+          padding: 2px 8px; margin: 0; height: auto; line-height: 18px; border-radius: 0; box-shadow: none;
+          font: inherit; font-size: 11px; cursor: pointer;
+        }
+        .swf-folder-prompt .swf-folder-scope button:last-child { border-right: 0; }
+        .swf-folder-prompt .swf-folder-scope button.swf-on { background: #0969da; color: #fff; font-weight: 600; }
+        .swf-folder-prompt .swf-folder-create { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 3px 10px; cursor: pointer; }
+        .swf-folder-prompt .swf-folder-create svg { width: 14px; height: 14px; margin: 0; }
+        .swf-folder-prompt .swf-folder-ignore { display: inline-flex; align-items: center; gap: 4px; }
+        .swf-folder-prompt .swf-folder-ignore svg { width: 14px; height: 14px; margin: 0; }
         .swf-folder-prompt .swf-folder-msg { opacity: .8; font-size: 0.9em; }
         .swf-folder-prompt .swf-folder-msg.swf-folder-err { opacity: 1; font-weight: 600; }
         .swf-folder-prompt .swf-folder-done .swf-folder-name { opacity: .6; }
         .swf-folder-prompt .swf-folder-actions[data-working] { opacity: .5; pointer-events: none; }
+        #projects-index ul.projects li.root.swf-newly-added {
+          background-color: #fff8db !important;
+          border-color: #e6c24b !important;
+          box-shadow: 0 0 0 2px rgba(230, 194, 75, 0.28);
+        }
+        #projects-index ul.projects li.root:not(.swf-newly-added) li.child.swf-newly-added > div.child {
+          background-color: #fff8db;
+          border-radius: 4px;
+          padding: 1px 6px;
+          display: inline-block;
+        }
+        table.list.projects tr.swf-newly-added td {
+          background-color: #fff8db !important;
+        }
+        #mini-wiki-sidebar li.swf-newly-added > .node-label-container {
+          background-color: rgba(230, 194, 75, 0.28);
+          border-radius: 4px;
+        }
       CSS
     end
   end

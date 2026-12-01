@@ -1,7 +1,7 @@
 # Handles advanced file operations like folder assignment, orphan file importing, and attachment synchronization.
 class SubwikifilesController < ApplicationController
   before_action :find_project
-  before_action :authorize_global, only: [:folder_prompt, :assign_folder, :create_subproject_from_folder, :orphan_folder]
+  before_action :authorize_global, only: [:folder_prompt, :assign_folder, :create_subproject_from_folder, :orphan_folder, :restore_project_folder, :dismiss_missing_project]
   
   # Displays a list of unassigned folders to the user for potential subproject creation.
   # Used primarily for global (top-level) folder detection.
@@ -224,10 +224,12 @@ class SubwikifilesController < ApplicationController
     parts << "📎 #{stats[:attached]}" if stats[:attached] > 0
     parts << l('redmine_subwikifiles.sync.deleted_pages', count: stats[:deleted_pages]) if stats[:deleted_pages] > 0
     parts << l('redmine_subwikifiles.sync.deleted_files', count: stats[:deleted_files]) if stats[:deleted_files] > 0
-    msg = l('redmine_subwikifiles.sync.applied', changes: parts.any? ? parts.join(' · ') : '0')
-    msg += ' ' + l('redmine_subwikifiles.sync.skipped', count: stats[:skipped]) if stats[:skipped] > 0
-    msg += ' ' + l('redmine_subwikifiles.sync.placeholders', count: stats[:placeholders]) if stats[:placeholders] > 0
-    flash[:notice] = msg
+    if parts.any? || stats[:skipped] > 0 || stats[:placeholders] > 0 || stats[:errors].empty?
+      msg = l('redmine_subwikifiles.sync.applied', changes: parts.any? ? parts.join(' · ') : '0')
+      msg += ' ' + l('redmine_subwikifiles.sync.skipped', count: stats[:skipped]) if stats[:skipped] > 0
+      msg += ' ' + l('redmine_subwikifiles.sync.placeholders', count: stats[:placeholders]) if stats[:placeholders] > 0
+      flash[:notice] = msg
+    end
 
     if stats[:errors].any?
       shown = stats[:errors].first(10).map { |e| ERB::Util.html_escape(e) }
@@ -243,16 +245,22 @@ class SubwikifilesController < ApplicationController
   def create_subproject_from_folder
     folder_name = params[:folder_name]
     folder_path = params[:folder_path]
+    recursive = params.key?(:recursive) ? ActiveModel::Type::Boolean.new.cast(params[:recursive]) : true
     
     if folder_name.blank? || folder_path.blank?
       render json: { error: "Missing folder information" }, status: :bad_request
       return
     end
     
-    result = do_create_subproject(folder_name, folder_path)
+    result = do_create_subproject(folder_name, folder_path, recursive: recursive)
     
     if result[:success]
-      render json: { success: true, folder: folder_name, project_id: result[:project].identifier }
+      render json: {
+        success: true,
+        folder: folder_name,
+        project_id: result[:project].identifier,
+        created_projects: result[:created_projects] || []
+      }
     else
       render json: { error: result[:error] }, status: :unprocessable_entity
     end
@@ -275,6 +283,47 @@ class SubwikifilesController < ApplicationController
     else
       render json: { error: result[:error] }, status: result[:status] || :internal_server_error
     end
+  end
+
+  # Recreates a deleted project folder on disk from Redmine's database (optionally including active subprojects).
+  def restore_project_folder
+    return render(json: { error: 'Project required' }, status: :bad_request) unless @project
+
+    recursive = ActiveModel::Type::Boolean.new.cast(params.key?(:recursive) ? params[:recursive] : true)
+    targets = recursive ? ([@project] + @project.descendants.active.to_a) : [@project]
+
+    targets.each { |proj| do_restore_project_folder(proj) }
+
+    render json: {
+      success: true,
+      project_id: @project.identifier,
+      restored_count: targets.size
+    }
+  rescue => e
+    Rails.logger.error "RedmineSubwikifiles: restore_project_folder failed: #{e.message}"
+    render json: { error: e.message }, status: :internal_server_error
+  end
+
+  # Removes a Redmine project whose filesystem folder was deleted and ignored by the user.
+  def dismiss_missing_project
+    return render(json: { error: 'Project required' }, status: :bad_request) unless @project
+
+    removed_ids = ([@project] + @project.descendants.to_a).map(&:identifier)
+    all_ids = ([@project] + @project.descendants.to_a).map(&:id)
+    RedmineSubwikifiles::KnownFile.where(project_id: all_ids).delete_all
+
+    RedmineSubwikifiles.without_auto_sync do
+      @project.destroy
+    end
+
+    render json: {
+      success: true,
+      project_id: @project.identifier,
+      removed_projects: removed_ids
+    }
+  rescue => e
+    Rails.logger.error "RedmineSubwikifiles: dismiss_missing_project failed: #{e.message}"
+    render json: { error: e.message }, status: :internal_server_error
   end
   
   private
@@ -311,9 +360,9 @@ class SubwikifilesController < ApplicationController
     end
   end
   
-  # Shared logic for creating a subproject from a folder.
-  # Returns { success: true, project: <Project> } or { success: false, error: "..." }
-  def do_create_subproject(folder_name, folder_path)
+  # Shared logic for creating a subproject from a folder (optionally including nested subfolders recursively).
+  # Returns { success: true, project: <Project>, created_projects: [...] } or { success: false, error: "..." }
+  def do_create_subproject(folder_name, folder_path, parent_project: @project, recursive: false)
     # Sanitize folder name to valid identifier
     identifier = folder_name.downcase
                             .gsub(/[^a-z0-9\-]/, '-')
@@ -334,12 +383,12 @@ class SubwikifilesController < ApplicationController
     subproject = Project.new(
       name: folder_name,
       identifier: identifier,
-      parent: @project
+      parent: parent_project
     )
     
     # Inherit settings from parent
-    if @project
-      subproject.is_public = @project.is_public
+    if parent_project
+      subproject.is_public = parent_project.is_public
       subproject.inherit_members = true
     end
     
@@ -348,8 +397,8 @@ class SubwikifilesController < ApplicationController
     end
     
     # Inherit modules if parent exists
-    if @project
-      subproject.enabled_module_names = @project.enabled_module_names | ['wiki', 'redmine_subwikifiles']
+    if parent_project
+      subproject.enabled_module_names = parent_project.enabled_module_names | ['wiki', 'redmine_subwikifiles']
     else
       # Fallback for top-level projects
       subproject.enabled_module_names = ['wiki', 'redmine_subwikifiles']
@@ -358,16 +407,131 @@ class SubwikifilesController < ApplicationController
     # Create .project metadata file in folder (keeps original folder name)
     RedmineSubwikifiles::FileStorage.write_project_metadata(folder_path, subproject)
     
-    # Initialize Git repo
+    # Initialize Git repo and import existing files in the folder
     begin
       RedmineSubwikifiles::GitBackend.new(subproject)
       Rails.logger.info "RedmineSubwikifiles: Initialized Git repo for #{subproject.identifier}"
     rescue => e
       Rails.logger.error "RedmineSubwikifiles: Failed to init Git: #{e.message}"
     end
-    
-    Rails.logger.info "RedmineSubwikifiles: Created subproject '#{folder_name}' (#{identifier}) from folder"
-    { success: true, project: subproject }
+
+    import_all_files_in_folder(subproject)
+
+    created_projects = [{
+      name: subproject.name,
+      identifier: subproject.identifier,
+      parent_identifier: parent_project&.identifier
+    }]
+
+    if recursive && Dir.exist?(folder_path)
+      Dir.entries(folder_path).sort.each do |entry|
+        next if entry.start_with?('.')
+        next if ['_orphaned', '_attachments'].include?(entry)
+        child_path = File.join(folder_path, entry)
+        next unless File.directory?(child_path)
+
+        child_res = do_create_subproject(entry, child_path, parent_project: subproject, recursive: true)
+        created_projects.concat(child_res[:created_projects]) if child_res[:success] && child_res[:created_projects]
+      end
+    end
+
+    Rails.logger.info "RedmineSubwikifiles: Created subproject '#{folder_name}' (#{identifier}) from folder (recursive=#{recursive})"
+    { success: true, project: subproject, created_projects: created_projects }
+  end
+
+  # Imports all Markdown files (with or without frontmatter, including files with stale IDs from
+  # previously deleted projects) and attachments (both loose and inside _attachments/) in a newly created project folder.
+  def import_all_files_in_folder(proj)
+    proj.create_wiki unless proj.wiki
+    proj.reload
+
+    scan = RedmineSubwikifiles::FileScanner.new(proj).scan_for_new_files
+    wikis = []
+    loose_attachments = []
+
+    scan[:orphaned].each do |f|
+      if f[:type] == 'wiki' && f[:valid]
+        raw = File.read(f[:path], encoding: 'UTF-8')
+        parsed = RedmineSubwikifiles::FrontmatterParser.parse(raw)
+        meta = parsed[:metadata].is_a?(Hash) ? parsed[:metadata].except('id', 'wiki_id') : {}
+        wikis << f.merge(
+          has_frontmatter: true,
+          metadata: meta,
+          content: parsed[:content].to_s.strip.presence || '(empty content)'
+        )
+      elsif f[:type] == 'attachment'
+        loose_attachments << (f[:filename] || File.basename(f[:path]))
+      end
+    end
+
+    if wikis.any?
+      sorted_wikis = wikis.sort_by { |w| w[:metadata]['parent'].present? ? 1 : 0 }
+      RedmineSubwikifiles::WikiImporter.new(proj).import_files(sorted_wikis)
+      proj.wiki.reload
+    end
+
+    target_page = proj.wiki.find_page(proj.wiki.start_page) || proj.wiki.pages.first || proj.wiki
+
+    loose_attachments.each do |fname|
+      RedmineSubwikifiles::AttachmentImporter.attach(proj, fname, target_page)
+    end
+
+    # Also import any files already residing in _attachments/ (e.g. from a previously deleted project folder)
+    storage = RedmineSubwikifiles::FileStorage.new(proj)
+    attachments_dir = File.join(storage.project_path, '_attachments')
+    if File.directory?(attachments_dir)
+      proj.wiki.pages.each do |page|
+        RedmineSubwikifiles::AttachmentHandler.new(page).sync_from_fs
+      end
+
+      if target_page.respond_to?(:attachments)
+        Dir.foreach(attachments_dir) do |entry|
+          next if entry.start_with?('.')
+          full = File.join(attachments_dir, entry)
+          next unless File.file?(full)
+          next if target_page.attachments.exists?(filename: entry)
+
+          File.open(full) do |file|
+            a = Attachment.new(file: file)
+            a.filename = entry
+            a.author = User.current
+            a.container = target_page
+            a.save
+          end
+        end
+      end
+    end
+  rescue => e
+    Rails.logger.warn "RedmineSubwikifiles: Initial file import for #{proj.identifier} failed: #{e.message}"
+  end
+
+  # Recreates the folder, .project metadata, Git repository, .md wiki files, and _attachments for a project.
+  def do_restore_project_folder(proj)
+    storage = RedmineSubwikifiles::FileStorage.new(proj)
+    folder_path = storage.project_path
+    FileUtils.mkdir_p(folder_path)
+    RedmineSubwikifiles::FileStorage.write_project_metadata(folder_path, proj)
+
+    begin
+      RedmineSubwikifiles::GitBackend.new(proj)
+    rescue => e
+      Rails.logger.warn "RedmineSubwikifiles: Failed to init Git during restore for #{proj.identifier}: #{e.message}"
+    end
+
+    return unless proj.wiki
+
+    proj.wiki.pages.includes(:content, :attachments).each do |page|
+      next unless page.content
+      page.content.write_to_md_file_with_frontmatter
+
+      page.attachments.each do |att|
+        next unless att.diskfile && File.exist?(att.diskfile)
+        attachments_dir = File.join(folder_path, '_attachments')
+        FileUtils.mkdir_p(attachments_dir)
+        target_path = File.join(attachments_dir, att.filename)
+        FileUtils.cp(att.diskfile, target_path) unless File.exist?(target_path)
+      end
+    end
   end
   
   # Shared logic for moving a folder to _orphaned.

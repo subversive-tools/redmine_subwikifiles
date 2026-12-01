@@ -22,7 +22,10 @@ A Redmine plugin that synchronises wiki pages bidirectionally with local Markdow
 - **HedgeDoc-style live split preview**: adds a **Split** tab (`Edit | Split | Preview`) to the wiki editor showing the Markdown editor on the left and a live-rendered Redmine preview (including macros like `{{child_pages}}`, `{{toc}}`, wiki links, and attachments) on the right, with a draggable divider and synchronized scrolling.
 - **Hierarchical structure**: projects and subprojects map to folders and subfolders on disk via `.project` metadata; wiki page hierarchy is stored in YAML frontmatter (`parent: ...`).
 - **Git integration**: automatically commits changes to a per-project Git repository in the storage directory.
-- **Folder detection & project inheritance**: detects new folders and offers native Redmine buttons to create projects/subprojects (inheriting members, roles, enabled modules, and visibility) or move them to `_orphaned`.
+- **Folder detection, recursive import & missing-folder recovery**:
+  - Detects new folders (including folders with stale `.project` metadata from previously removed projects), displays content summaries (subprojects, wiki pages, files), and offers a scope toggle (**Project only** vs. **+ N subprojects**) to recursively create whole project trees and import all contained `.md` pages and attachments in one click — with instant highlighted insertion into the project list and sidebar.
+  - Detects active projects whose filesystem folder was deleted and offers to **restore the folder** on disk (re-exporting `.project`, Git repo, wiki pages, and attachments from Redmine) or **remove the project** in Redmine.
+  - Newly created subprojects automatically inherit members, roles, enabled modules, and visibility from their parent.
 - **Orphan file & attachment handling**: detects Markdown files without frontmatter and non-Markdown attachments, offering one-click import/attachment in the notice bar or the sync popover.
 
 ## Requirements

@@ -99,10 +99,30 @@ module RedmineSubwikifiles
         created: "#{Time.now.iso8601}"
         ---
       YAML
-      File.write(project_file, content, encoding: 'UTF-8')
+      atomic_write(project_file, content)
+      KnownFile.remember_project(project, folder_path) if defined?(KnownFile) && KnownFile.respond_to?(:remember_project)
       Rails.logger.info "RedmineSubwikifiles: Created .project metadata in #{folder_path}"
     rescue => e
       Rails.logger.error "RedmineSubwikifiles: Failed to write .project file: #{e.message}"
+    end
+
+    # Writes content atomically via a temporary file in the same directory and File.rename.
+    # Besides preventing half-written files, this also succeeds when an existing file was
+    # created/edited by another user (e.g. root on the Docker host with mode 0644) inside
+    # a project directory writable by the Redmine process user.
+    def self.atomic_write(path, content)
+      if !File.exist?(path) || File.writable?(path)
+        File.write(path, content, encoding: 'UTF-8')
+      else
+        dir = File.dirname(path)
+        tmp_path = File.join(dir, ".swf-tmp-#{Process.pid}-#{Thread.current.object_id}-#{ File.basename(path)}")
+        begin
+          File.write(tmp_path, content, encoding: 'UTF-8')
+          File.rename(tmp_path, path)
+        ensure
+          File.unlink(tmp_path) if File.exist?(tmp_path)
+        end
+      end
     end
 
     def file_exists?(title)
@@ -128,7 +148,7 @@ module RedmineSubwikifiles
       # Ensure project directory exists
       FileUtils.mkdir_p(@project_path) unless File.directory?(@project_path)
 
-      File.write(path, content, encoding: 'UTF-8')
+      self.class.atomic_write(path, content)
       @last_error = nil
       true
     rescue => e

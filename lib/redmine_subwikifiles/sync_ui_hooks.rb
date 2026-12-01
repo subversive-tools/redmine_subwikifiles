@@ -12,7 +12,7 @@ module RedmineSubwikifiles
     def view_layouts_base_html_head(context = {})
       controller = context[:controller]
       return '' unless controller && controller.class.name == 'WikiController'
-      return '' unless %w[show index edit].include?(controller.action_name)
+      return '' unless %w[show index edit update].include?(controller.action_name)
 
       project = controller.instance_variable_get(:@project)
       return '' unless project && project.wiki
@@ -20,7 +20,13 @@ module RedmineSubwikifiles
       return '' unless ProjectSync.enabled_for?(project)
 
       view = context[:hook_caller]
-      if controller.action_name == 'edit'
+      page = controller.instance_variable_get(:@page)
+      # In Redmine, opening a non-existent wiki page routes to WikiController#show,
+      # which internally invokes #edit and renders the 'edit' template while action_name remains 'show'.
+      is_editing = controller.action_name == 'edit' ||
+                   controller.action_name == 'update' ||
+                   (controller.action_name == 'show' && (!page&.persisted? || !controller.instance_variable_get(:@text).nil?))
+      if is_editing
         return '' unless RedmineSubwikifiles.live_preview_enabled?
 
         live_cfg = {
@@ -33,8 +39,7 @@ module RedmineSubwikifiles
           view.javascript_tag("window.SWF_LIVE_PREVIEW = #{live_cfg.to_json};\n#{self.class.asset('javascripts/subwikifiles_live_preview.js')}")
       end
 
-      page = controller.action_name == 'show' ? controller.instance_variable_get(:@page) : nil
-      page = nil unless page && page.persisted?
+      page = nil unless controller.action_name == 'show' && page && page.persisted?
       # Only on the current version of a page
       return '' if page && controller.params[:version].present?
 

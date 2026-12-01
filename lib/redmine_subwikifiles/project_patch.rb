@@ -3,12 +3,36 @@ module RedmineSubwikifiles
     def self.included(base)
       base.send(:include, InstanceMethods)
       base.class_eval do
+        after_create :ensure_subwikifiles_folder_on_create
         after_save :rename_subwikifiles_folder_on_identifier_change, if: :saved_change_to_identifier?
         after_save :rename_subwikifiles_folder_on_name_change, if: :saved_change_to_name?
       end
     end
 
     module InstanceMethods
+      # Ensure project folder (.project + .git) is created on disk when a project is created in Redmine
+      def ensure_subwikifiles_folder_on_create
+        return if Thread.current[:redmine_subwikifiles_syncing]
+        return unless RedmineSubwikifiles.enabled_for?(self) || (parent && RedmineSubwikifiles.enabled_for?(parent))
+
+        storage = RedmineSubwikifiles::FileStorage.new(self)
+        folder_path = storage.project_path
+        unless Dir.exist?(folder_path)
+          FileUtils.mkdir_p(folder_path)
+          RedmineSubwikifiles::FileStorage.write_project_metadata(folder_path, self)
+          begin
+            RedmineSubwikifiles::GitBackend.new(self)
+          rescue => e
+            Rails.logger.warn "RedmineSubwikifiles: Failed to init Git for new project #{identifier}: #{e.message}"
+          end
+          Rails.logger.info "RedmineSubwikifiles: Created project folder #{folder_path}"
+        else
+          RedmineSubwikifiles::KnownFile.remember_project(self, folder_path)
+        end
+      rescue => e
+        Rails.logger.error "RedmineSubwikifiles: Failed to create project folder for #{identifier}: #{e.message}"
+      end
+
       # Handle identifier changes (existing logic, maybe less common)
       def rename_subwikifiles_folder_on_identifier_change
         perform_rename(saved_change_to_identifier[0], saved_change_to_identifier[1], :identifier)

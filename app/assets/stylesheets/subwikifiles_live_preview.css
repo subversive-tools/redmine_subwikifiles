@@ -2,15 +2,18 @@
 .jstTabs ul li a.tab-split {
   position: relative;
 }
+
 .jstBlock .swf-split-divider {
   display: none;
 }
+
 .jstBlock.swf-split .jstEditor {
   display: flex;
   align-items: stretch;
   gap: 0;
   --swf-split-ratio: 50%;
 }
+
 .jstBlock.swf-split .jstEditor textarea.wiki-edit {
   flex: 0 0 calc(var(--swf-split-ratio, 50%) - 4px);
   width: calc(var(--swf-split-ratio, 50%) - 4px) !important;
@@ -20,6 +23,7 @@
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
+
 .jstBlock.swf-split .jstEditor .swf-split-divider {
   display: flex;
   align-items: center;
@@ -30,6 +34,7 @@
   user-select: none;
   position: relative;
 }
+
 .jstBlock.swf-split .jstEditor .swf-split-divider::before {
   content: "";
   position: absolute;
@@ -41,6 +46,7 @@
   background: rgba(140, 149, 159, 0.35);
   transition: background-color 0.15s, width 0.15s;
 }
+
 .jstBlock.swf-split .jstEditor .swf-split-divider::after {
   content: "";
   width: 4px;
@@ -51,25 +57,34 @@
   z-index: 1;
   transition: background-color 0.15s, transform 0.15s;
 }
+
 .jstBlock.swf-split .jstEditor .swf-split-divider:hover::before,
 .jstBlock.swf-split.swf-dragging .jstEditor .swf-split-divider::before {
   width: 2px;
   background: rgba(9, 105, 218, 0.65);
 }
+
 .jstBlock.swf-split .jstEditor .swf-split-divider:hover::after,
 .jstBlock.swf-split.swf-dragging .jstEditor .swf-split-divider::after {
   background: #0969da;
   transform: scaleY(1.15);
 }
+
 .jstBlock.swf-split.swf-dragging,
 .jstBlock.swf-split.swf-dragging * {
   cursor: col-resize !important;
   user-select: none !important;
 }
-.jstBlock.swf-split .jstEditor .wiki-preview {
+
+.jstBlock.swf-split .jstEditor .wysiwyg-editor-preview {
+  display: none !important;
+}
+
+.jstBlock.swf-split .jstEditor .wiki-preview.swf-split-preview {
   display: block !important;
   flex: 1 1 0;
   width: auto !important;
+  inline-size: auto !important;
   min-width: 160px;
   margin: 0;
   box-sizing: border-box;
@@ -78,19 +93,23 @@
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
-.jstBlock.swf-split .jstEditor .wiki-preview.swf-updating {
+
+.jstBlock.swf-split .jstEditor .wiki-preview.swf-split-preview.swf-updating {
   opacity: 0.92;
 }
+
 @media (max-width: 900px) {
   .jstBlock.swf-split .jstEditor {
     flex-direction: column;
     gap: 6px;
   }
+
   .jstBlock.swf-split .jstEditor .swf-split-divider {
     display: none;
   }
+
   .jstBlock.swf-split .jstEditor textarea.wiki-edit,
-  .jstBlock.swf-split .jstEditor .wiki-preview {
+  .jstBlock.swf-split .jstEditor .wiki-preview.swf-split-preview {
     width: 100% !important;
     flex: 1 1 auto;
   }

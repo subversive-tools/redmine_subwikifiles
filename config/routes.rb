@@ -13,3 +13,5 @@ post 'projects/:project_id/subwikifiles/auto', to: 'subwikifiles#auto', as: 'pro
 post 'projects/:project_id/subwikifiles/apply', to: 'subwikifiles#apply', as: 'project_subwikifiles_apply'
 post 'projects/:project_id/subwikifiles/create_subproject_from_folder', to: 'subwikifiles#create_subproject_from_folder', as: 'project_subwikifiles_create_subproject'
 post 'projects/:project_id/subwikifiles/orphan_folder', to: 'subwikifiles#orphan_folder', as: 'project_subwikifiles_orphan_folder'
+post 'projects/:project_id/subwikifiles/restore_project_folder', to: 'subwikifiles#restore_project_folder', as: 'project_subwikifiles_restore_project_folder'
+post 'projects/:project_id/subwikifiles/dismiss_missing_project', to: 'subwikifiles#dismiss_missing_project', as: 'project_subwikifiles_dismiss_missing_project'

@@ -41,5 +41,32 @@ module RedmineSubwikifiles
     rescue
       false
     end
+
+    # Records that a project's folder (.project) exists on disk at folder_path.
+    # Uses negative project.id as sentinel page_id so no additional table/migration is needed.
+    def self.remember_project(project, folder_path)
+      return unless available? && project&.id && folder_path.present?
+      marker_path = File.join(folder_path.to_s.chomp('/'), '.project')
+      rec = find_or_initialize_by(page_id: -project.id)
+      return if rec.persisted? && rec.path == marker_path
+      rec.project_id = project.id
+      rec.path = marker_path
+      rec.synced_at = Time.now
+      rec.save
+    rescue => e
+      Rails.logger.warn "RedmineSubwikifiles: could not remember folder for project #{project&.id}: #{e.message}"
+    end
+
+    # True if the project previously had its folder (or any synced wiki file) at folder_path.
+    # Distinguishes "folder was deleted on disk" from "brand-new project in Redmine whose folder was not created yet".
+    def self.had_project_folder?(project, folder_path)
+      return false unless available? && project&.id && folder_path.present?
+      dir = folder_path.to_s.chomp('/')
+      where(project_id: project.id).pluck(:path).any? do |p|
+        File.dirname(p.to_s) == dir || p.to_s.start_with?("#{dir}/")
+      end
+    rescue
+      false
+    end
   end
 end

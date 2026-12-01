@@ -204,7 +204,7 @@ de:
       status_tip_index: "Wiki und Dateien abgleichen"
 
     live_preview:
-      tab: "Split"
+      tab: "Splitview"
       tip: "Editor und Live-Vorschau nebeneinander anzeigen"
       divider_tip: "Ziehen zum Verschieben · Doppelklick für 50/50"
     
@@ -222,9 +222,32 @@ de:
       ignore_tip: "Verschiebt den Ordner nach _orphaned. Er wird danach nicht mehr angezeigt."
       in_project: "in %{project}"
       created: "Projekt angelegt:"
+      created_subprojects: "+ %{count} Unterprojekt(e)"
       ignored: "Ignoriert (nach _orphaned verschoben)"
       working: "Bitte warten …"
       error: "Fehler: %{error}"
+      scope_only: "Nur Projekt"
+      scope_tree: "+ %{count} Unterprojekte"
+      scope_tip_only: "Legt nur dieses Projekt und dessen direkte Dateien an (Unterordner werden später separat gefragt)"
+      scope_tip_tree: "Legt dieses Projekt und alle %{count} enthaltenen Unterordner rekursiv als Unterprojekte samt Dateien an"
+      missing_title:
+        one: "Projektordner im Dateiverzeichnis wurde gelöscht – wiederherstellen?"
+        other: "%{count} Projektordner im Dateiverzeichnis wurden gelöscht – wiederherstellen?"
+      restore: "Ordner wiederherstellen"
+      restore_tip: "Legt den Projektordner „%{name}“ im Dateisystem wieder an und exportiert die Wiki-Seiten und Dateien aus Redmine."
+      dismiss_tip: "Entfernt das Projekt „%{name}“ in Redmine (wird der Ordner später zurückgeschoben, fragt Redmine erneut nach)."
+      restored: "Ordner wiederhergestellt:"
+      dismissed: "Projekt in Redmine entfernt"
+      count_subprojects:
+        one: "1 Unterprojekt"
+        other: "%{count} Unterprojekte"
+      count_pages:
+        one: "1 Wiki-Seite"
+        other: "%{count} Wiki-Seiten"
+      count_files:
+        one: "1 Datei"
+        other: "%{count} Dateien"
+      count_empty: "leer"
     
     tooltips:
       fix_wiki: "Als Wiki-Seite hier aufnehmen (Frontmatter fixen)"

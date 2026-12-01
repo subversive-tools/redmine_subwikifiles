@@ -204,7 +204,7 @@ en:
       status_tip_index: "Synchronize wiki and files"
 
     live_preview:
-      tab: "Split"
+      tab: "Splitview"
       tip: "Show editor and live preview side by side"
       divider_tip: "Drag to resize · Double-click for 50/50"
     
@@ -222,9 +222,32 @@ en:
       ignore_tip: "Moves the folder to _orphaned. It will no longer be shown."
       in_project: "in %{project}"
       created: "Project created:"
+      created_subprojects: "+ %{count} subproject(s)"
       ignored: "Ignored (moved to _orphaned)"
       working: "Please wait …"
       error: "Error: %{error}"
+      scope_only: "Project only"
+      scope_tree: "+ %{count} subprojects"
+      scope_tip_only: "Creates only this project and its direct files (subfolders can be assigned separately later)"
+      scope_tip_tree: "Creates this project and all %{count} nested subfolders recursively as subprojects including their files"
+      missing_title:
+        one: "Project folder was deleted from the file directory – restore?"
+        other: "%{count} project folders were deleted from the file directory – restore?"
+      restore: "Restore folder"
+      restore_tip: "Recreates the project folder “%{name}” on disk and exports its wiki pages and files from Redmine."
+      dismiss_tip: "Removes the project “%{name}” in Redmine (if the folder is moved back later, Redmine will ask again)."
+      restored: "Folder restored:"
+      dismissed: "Project removed in Redmine"
+      count_subprojects:
+        one: "1 subproject"
+        other: "%{count} subprojects"
+      count_pages:
+        one: "1 wiki page"
+        other: "%{count} wiki pages"
+      count_files:
+        one: "1 file"
+        other: "%{count} files"
+      count_empty: "empty"
     
     tooltips:
       fix_wiki: "Include as Wiki page here (fix frontmatter)"
