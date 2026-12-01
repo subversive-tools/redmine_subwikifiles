@@ -432,7 +432,6 @@
 
       syncingSelection = true;
       try {
-        textarea.setSelectionRange(mdStart, mdEnd);
         scrollTextareaToOffset(mdStart);
         highlightEditorRange(mdStart, mdEnd);
       } finally {
@@ -802,6 +801,7 @@
 
     var editorSelRaf = null;
     function scheduleEditorSelSync() {
+      if (document.activeElement !== textarea) return;
       clearEditorHighlight();
       if (editorSelRaf) window.cancelAnimationFrame(editorSelRaf);
       editorSelRaf = window.requestAnimationFrame(function () {
@@ -823,6 +823,7 @@
     preview.addEventListener('keyup', schedulePreviewSelSync);
     document.addEventListener('selectionchange', function () {
       if (!block.classList.contains('swf-split') || syncingSelection) return;
+      if (document.activeElement === textarea) return;
       var sel = window.getSelection();
       if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
         clearEditorHighlight();
