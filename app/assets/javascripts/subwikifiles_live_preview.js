@@ -77,6 +77,311 @@
     var ctrl = null;
     var lastSent = null;
     var syncingScroll = false;
+    var syncingSelection = false;
+    var highlightMarks = [];
+    var HIGHLIGHT_NAME = 'swf-sel-highlight';
+
+    function clearPreviewHighlight() {
+      if (typeof CSS !== 'undefined' && CSS.highlights) {
+        CSS.highlights.delete(HIGHLIGHT_NAME);
+      }
+      if (highlightMarks.length > 0) {
+        highlightMarks.forEach(function (mark) {
+          var parent = mark.parentNode;
+          if (!parent) return;
+          while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+          parent.removeChild(mark);
+          parent.normalize();
+        });
+        highlightMarks = [];
+      }
+    }
+
+    // Strip common Markdown syntax while keeping a character map back to raw indices
+    function stripMarkdownWithMap(md) {
+      var chars = [];
+      var map = [];
+      var len = md.length;
+      var i = 0;
+      var atLineStart = true;
+
+      while (i < len) {
+        var ch = md[i];
+        if (ch === '\r') { i++; continue; }
+
+        if (atLineStart) {
+          atLineStart = false;
+          var lineRest = md.slice(i);
+          var prefixMatch = lineRest.match(/^(?:#{1,6}[ \t]+|>[ \t]?|[*+-][ \t]+|\d+\.[ \t]+)/);
+          if (prefixMatch) {
+            i += prefixMatch[0].length;
+            continue;
+          }
+        }
+
+        if (ch === '\n') {
+          chars.push('\n');
+          map.push(i);
+          i++;
+          atLineStart = true;
+          continue;
+        }
+
+        // Links & images: [text](url) or ![alt](url)
+        if ((ch === '[' || (ch === '!' && md[i + 1] === '['))) {
+          var labelStart = ch === '!' ? i + 2 : i + 1;
+          var closeBracket = md.indexOf(']', labelStart);
+          if (closeBracket !== -1 && md[closeBracket + 1] === '(') {
+            var closeParen = md.indexOf(')', closeBracket + 2);
+            if (closeParen !== -1 && md.slice(labelStart, closeBracket).indexOf('\n') === -1) {
+              for (var k = labelStart; k < closeBracket; k++) {
+                chars.push(md[k]);
+                map.push(k);
+              }
+              i = closeParen + 1;
+              continue;
+            }
+          }
+        }
+
+        // Inline emphasis / strike / code markers
+        if (md.slice(i, i + 2) === '**' || md.slice(i, i + 2) === '__' || md.slice(i, i + 2) === '~~') {
+          i += 2;
+          continue;
+        }
+        if (ch === '`' || ((ch === '*' || ch === '_') && (md[i - 1] !== '\\'))) {
+          i += 1;
+          continue;
+        }
+
+        chars.push(ch);
+        map.push(i);
+        i++;
+      }
+
+      return { text: chars.join(''), map: map };
+    }
+
+    function collectPreviewText(root) {
+      var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode: function (node) {
+          var p = node.parentNode;
+          if (!p) return NodeFilter.FILTER_REJECT;
+          var tag = p.nodeName;
+          if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+          return node.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        }
+      });
+      var parts = [];
+      var segments = [];
+      var pos = 0;
+      var node;
+      while ((node = walker.nextNode())) {
+        var val = node.nodeValue;
+        segments.push({
+          node: node,
+          textStart: pos,
+          textEnd: pos + val.length
+        });
+        parts.push(val);
+        pos += val.length;
+      }
+      return { text: parts.join(''), segments: segments };
+    }
+
+    function normalizeWithMap(str) {
+      var chars = [];
+      var map = [];
+      var inWs = false;
+      for (var i = 0; i < str.length; i++) {
+        if (/\s/.test(str[i])) {
+          if (!inWs && chars.length > 0) {
+            chars.push(' ');
+            map.push(i);
+          }
+          inWs = true;
+        } else {
+          chars.push(str[i]);
+          map.push(i);
+          inWs = false;
+        }
+      }
+      if (chars.length > 0 && chars[chars.length - 1] === ' ') {
+        chars.pop();
+        map.pop();
+      }
+      return { text: chars.join(''), map: map };
+    }
+
+    function findBestMatch(haystack, needle, targetRatio) {
+      if (!haystack || !needle) return null;
+      var best = null;
+      var bestDist = Infinity;
+      var idx = 0;
+      while ((idx = haystack.indexOf(needle, idx)) !== -1) {
+        var dist = Math.abs((idx / Math.max(1, haystack.length)) - targetRatio);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = { start: idx, end: idx + needle.length };
+        }
+        idx += 1;
+      }
+      if (best) return best;
+
+      // Fallback: whitespace-normalized match (handles multi-line / block boundaries)
+      var normHay = normalizeWithMap(haystack);
+      var normNeedle = normalizeWithMap(needle).text;
+      if (!normNeedle || normNeedle.length < 2) return null;
+
+      idx = 0;
+      while ((idx = normHay.text.indexOf(normNeedle, idx)) !== -1) {
+        var nDist = Math.abs((idx / Math.max(1, normHay.text.length)) - targetRatio);
+        if (nDist < bestDist) {
+          bestDist = nDist;
+          var origStart = normHay.map[idx];
+          var origEnd = normHay.map[idx + normNeedle.length - 1] + 1;
+          best = { start: origStart, end: origEnd };
+        }
+        idx += 1;
+      }
+      return best;
+    }
+
+    function scrollPreviewToRect(rect) {
+      if (!rect) return;
+      var prevRect = preview.getBoundingClientRect();
+      if (rect.top < prevRect.top + 8 || rect.bottom > prevRect.bottom - 8) {
+        syncingScroll = true;
+        preview.scrollTop += (rect.top - prevRect.top) - (preview.clientHeight * 0.35);
+        window.requestAnimationFrame(function () { syncingScroll = false; });
+      }
+    }
+
+    function highlightPreviewRange(segments, start, end) {
+      clearPreviewHighlight();
+      var startSeg = null;
+      var endSeg = null;
+      var touched = [];
+
+      for (var i = 0; i < segments.length; i++) {
+        var seg = segments[i];
+        if (seg.textEnd <= start || seg.textStart >= end) continue;
+        var localStart = Math.max(0, start - seg.textStart);
+        var localEnd = Math.min(seg.node.nodeValue.length, end - seg.textStart);
+        if (localStart < localEnd) {
+          touched.push({ node: seg.node, start: localStart, end: localEnd });
+          if (!startSeg) startSeg = { node: seg.node, offset: localStart };
+          endSeg = { node: seg.node, offset: localEnd };
+        }
+      }
+      if (!startSeg || !endSeg) return;
+
+      if (typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight !== 'undefined') {
+        var range = document.createRange();
+        range.setStart(startSeg.node, startSeg.offset);
+        range.setEnd(endSeg.node, endSeg.offset);
+        CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(range));
+        scrollPreviewToRect(range.getBoundingClientRect());
+        return;
+      }
+
+      // Fallback for browsers without CSS Custom Highlight API
+      var firstMark = null;
+      for (var j = touched.length - 1; j >= 0; j--) {
+        var item = touched[j];
+        var r = document.createRange();
+        r.setStart(item.node, item.start);
+        r.setEnd(item.node, item.end);
+        var mark = document.createElement('mark');
+        mark.className = HIGHLIGHT_NAME;
+        r.surroundContents(mark);
+        highlightMarks.push(mark);
+        firstMark = mark;
+      }
+      if (firstMark) scrollPreviewToRect(firstMark.getBoundingClientRect());
+    }
+
+    function syncSelectionFromEditor() {
+      if (!block.classList.contains('swf-split') || syncingSelection) return;
+      var selStart = textarea.selectionStart;
+      var selEnd = textarea.selectionEnd;
+      if (typeof selStart !== 'number' || typeof selEnd !== 'number' || selStart === selEnd) {
+        clearPreviewHighlight();
+        return;
+      }
+      var rawSel = textarea.value.slice(selStart, selEnd);
+      var needle = stripMarkdownWithMap(rawSel).text.trim();
+      if (!needle) {
+        clearPreviewHighlight();
+        return;
+      }
+      var prevData = collectPreviewText(preview);
+      var ratio = selStart / Math.max(1, textarea.value.length);
+      var match = findBestMatch(prevData.text, needle, ratio);
+      if (match) {
+        highlightPreviewRange(prevData.segments, match.start, match.end);
+      } else {
+        clearPreviewHighlight();
+      }
+    }
+
+    function getPreviewCharOffset(segments, node, offset) {
+      for (var i = 0; i < segments.length; i++) {
+        if (segments[i].node === node) return segments[i].textStart + offset;
+      }
+      // If container is an element node, find first text node at or after offset
+      if (node && node.nodeType === 1) {
+        var target = node.childNodes[offset] || node;
+        for (var j = 0; j < segments.length; j++) {
+          if (target.contains(segments[j].node)) return segments[j].textStart;
+        }
+      }
+      return 0;
+    }
+
+    function scrollTextareaToOffset(charOffset) {
+      var val = textarea.value;
+      var totalLines = val.split('\n').length;
+      if (totalLines <= 1) return;
+      var targetLine = val.slice(0, charOffset).split('\n').length - 1;
+      var approxY = (targetLine / totalLines) * textarea.scrollHeight;
+      if (approxY < textarea.scrollTop + 16 || approxY > textarea.scrollTop + textarea.clientHeight - 24) {
+        syncingScroll = true;
+        textarea.scrollTop = Math.max(0, approxY - textarea.clientHeight * 0.35);
+        window.requestAnimationFrame(function () { syncingScroll = false; });
+      }
+    }
+
+    function syncSelectionFromPreview() {
+      if (!block.classList.contains('swf-split') || syncingSelection) return;
+      var sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+      var range = sel.getRangeAt(0);
+      if (!preview.contains(range.startContainer) || !preview.contains(range.endContainer)) return;
+
+      var selectedText = sel.toString().trim();
+      if (!selectedText) return;
+
+      clearPreviewHighlight();
+      var prevData = collectPreviewText(preview);
+      var prevOffset = getPreviewCharOffset(prevData.segments, range.startContainer, range.startOffset);
+      var ratio = prevOffset / Math.max(1, prevData.text.length);
+
+      var mdStripped = stripMarkdownWithMap(textarea.value);
+      var match = findBestMatch(mdStripped.text, selectedText, ratio);
+      if (!match || match.start >= mdStripped.map.length || match.end - 1 >= mdStripped.map.length) return;
+
+      var mdStart = mdStripped.map[match.start];
+      var mdEnd = mdStripped.map[match.end - 1] + 1;
+
+      syncingSelection = true;
+      try {
+        textarea.setSelectionRange(mdStart, mdEnd);
+        scrollTextareaToOffset(mdStart);
+      } finally {
+        window.requestAnimationFrame(function () { syncingSelection = false; });
+      }
+    }
 
     // Tab references for the three possible tab bars:
     // 1) standard Redmine .jstTabs (edit | split | preview)
@@ -164,12 +469,16 @@
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
         .then(function (html) {
           preview.classList.remove('swf-updating');
+          highlightMarks = [];
           preview.innerHTML = html;
           if (typeof window.setupWikiTableSortableHeader === 'function') {
             window.setupWikiTableSortableHeader();
           }
           syncHeight();
           syncScrollFromEditor();
+          if (document.activeElement === textarea) {
+            syncSelectionFromEditor();
+          }
         })
         .catch(function (err) {
           if (err && err.name === 'AbortError') return;
@@ -231,6 +540,7 @@
     function leaveSplit(saveEditPref) {
       if (timer) { clearTimeout(timer); timer = null; }
       if (ctrl && typeof ctrl.abort === 'function') ctrl.abort();
+      clearPreviewHighlight();
       block.classList.remove('swf-split');
       syncTabSelection(false);
       preview.style.height = '';
@@ -423,6 +733,34 @@
     textarea.addEventListener('input', scheduleRender);
     textarea.addEventListener('scroll', syncScrollFromEditor);
     preview.addEventListener('scroll', syncScrollFromPreview);
+
+    var editorSelRaf = null;
+    function scheduleEditorSelSync() {
+      if (editorSelRaf) window.cancelAnimationFrame(editorSelRaf);
+      editorSelRaf = window.requestAnimationFrame(function () {
+        editorSelRaf = null;
+        syncSelectionFromEditor();
+      });
+    }
+    textarea.addEventListener('select', scheduleEditorSelSync);
+    textarea.addEventListener('mouseup', scheduleEditorSelSync);
+    textarea.addEventListener('keyup', scheduleEditorSelSync);
+
+    var previewSelTimer = null;
+    function schedulePreviewSelSync() {
+      if (previewSelTimer) clearTimeout(previewSelTimer);
+      previewSelTimer = setTimeout(syncSelectionFromPreview, 30);
+    }
+    preview.addEventListener('mouseup', schedulePreviewSelSync);
+    preview.addEventListener('keyup', schedulePreviewSelSync);
+    document.addEventListener('selectionchange', function () {
+      if (!block.classList.contains('swf-split') || syncingSelection) return;
+      var sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+      if (preview.contains(sel.anchorNode) && preview.contains(sel.focusNode)) {
+        schedulePreviewSelSync();
+      }
+    });
 
     if (toolbar) {
       toolbar.addEventListener('click', function (e) {
