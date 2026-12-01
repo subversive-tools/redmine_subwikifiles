@@ -639,6 +639,7 @@
       });
 
       tabs.textTab.addEventListener('click', function () {
+        tabs.previewTab.classList.remove(activeCls);
         if (block.classList.contains('swf-split')) {
           leaveSplit(true);
           if (toolbar) toolbar.classList.remove('hidden');
@@ -649,6 +650,7 @@
       });
 
       tabs.visualTab.addEventListener('click', function () {
+        tabs.previewTab.classList.remove(activeCls);
         if (block.classList.contains('swf-split')) {
           leaveSplit(true);
           preview.classList.add('hidden');
@@ -660,7 +662,10 @@
           leaveSplit(false);
           preview.classList.add('hidden');
         }
+        tabs.textTab.classList.remove(activeCls);
+        tabs.visualTab.classList.remove(activeCls);
         tabs.splitLink.classList.remove(activeCls);
+        tabs.previewTab.classList.add(activeCls);
       });
     }
 
