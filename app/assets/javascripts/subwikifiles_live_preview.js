@@ -709,9 +709,14 @@
       if (tabsUl.getAttribute('data-swf-rwe-top-bound')) return;
 
       tabsUl.setAttribute('data-swf-rwe-top-bound', '1');
-      // Remove any earlier standard split tab if RWE replaced edit/preview tabs
-      var oldSplit = tabsUl.querySelector('a.tab-split');
-      if (oldSplit && oldSplit.parentNode) oldSplit.parentNode.removeChild(oldSplit);
+      // Remove any earlier standard tabs left behind because RWE only removes the first two <li> children
+      ['a.tab-split', 'a.tab-edit', 'a.tab-preview'].forEach(function (sel) {
+        var el = tabsUl.querySelector(sel);
+        if (el && el.parentNode && el.parentNode.parentNode) {
+          el.parentNode.parentNode.removeChild(el.parentNode);
+        }
+      });
+      stdSplitLink = null;
 
       var created = makeSplitTab(false);
       tabsUl.insertBefore(created.li, visualTab.parentNode);
