@@ -32,8 +32,14 @@ module RedmineSubwikifiles
         live_cfg = {
           token: controller.send(:form_authenticity_token),
           label: I18n.t('redmine_subwikifiles.live_preview.tab'),
+          editLabel: I18n.t('redmine_subwikifiles.live_preview.edit_tab'),
           tip: I18n.t('redmine_subwikifiles.live_preview.tip'),
-          dividerTip: I18n.t('redmine_subwikifiles.live_preview.divider_tip')
+          dividerTip: I18n.t('redmine_subwikifiles.live_preview.divider_tip'),
+          closeSplitTip: I18n.t('redmine_subwikifiles.live_preview.close_split_tip'),
+          openSplitTip: I18n.t('redmine_subwikifiles.live_preview.open_split_tip'),
+          openSplitLabel: I18n.t('redmine_subwikifiles.live_preview.open_split_label'),
+          replaceEdit: RedmineSubwikifiles.live_preview_replace_edit?,
+          replacePreview: RedmineSubwikifiles.live_preview_replace_preview?
         }
         return view.content_tag(:style, self.class.asset('stylesheets/subwikifiles_live_preview.css').html_safe) +
           view.javascript_tag("window.SWF_LIVE_PREVIEW = #{live_cfg.to_json};\n#{self.class.asset('javascripts/subwikifiles_live_preview.js')}")

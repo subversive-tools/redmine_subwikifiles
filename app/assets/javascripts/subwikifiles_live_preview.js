@@ -80,6 +80,16 @@
     var syncingSelection = false;
     var highlightMarks = [];
     var HIGHLIGHT_NAME = 'swf-sel-highlight';
+    var replaceEdit = !!(cfg && cfg.replaceEdit);
+    var replacePreview = !!(cfg && cfg.replacePreview);
+    var tabLabel = replaceEdit ? ((cfg && cfg.editLabel) || 'Bearbeiten') : ((cfg && cfg.label) || 'Splitview');
+    var userShowPreviewTab = false;
+
+    // Floating toggle button (top-right of preview/editor) to switch between live splitview and separate preview
+    var toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'swf-split-toggle swf-hidden';
+    editor.appendChild(toggleBtn);
 
     function clearPreviewHighlight() {
       if (typeof CSS !== 'undefined' && CSS.highlights) {
@@ -548,13 +558,50 @@
       timer = setTimeout(function () { renderPreview(false); }, DEBOUNCE_MS);
     }
 
+    function applyTabVisibility(isSplit) {
+      var hidePreview = isSplit || (replacePreview && !userShowPreviewTab);
+      if (stdSplitLink) {
+        if (editTab && editTab.parentNode) editTab.parentNode.style.display = replaceEdit ? 'none' : '';
+        if (previewTab && previewTab.parentNode) previewTab.parentNode.style.display = hidePreview ? 'none' : '';
+      }
+      if (rweTop) {
+        if (rweTop.textTab && rweTop.textTab.parentNode) rweTop.textTab.parentNode.style.display = replaceEdit ? 'none' : '';
+        if (rweTop.previewTab && rweTop.previewTab.parentNode) rweTop.previewTab.parentNode.style.display = hidePreview ? 'none' : '';
+      }
+      if (rweBottom) {
+        if (rweBottom.textTab && rweBottom.textTab.parentNode) rweBottom.textTab.parentNode.style.display = replaceEdit ? 'none' : '';
+        if (rweBottom.previewTab && rweBottom.previewTab.parentNode) rweBottom.previewTab.parentNode.style.display = hidePreview ? 'none' : '';
+      }
+    }
+
+    function isPreviewTabActive() {
+      if (previewTab && previewTab.classList.contains('selected')) return true;
+      if (rweTop && rweTop.previewTab.classList.contains('selected')) return true;
+      if (rweBottom && rweBottom.previewTab.classList.contains('active')) return true;
+      return false;
+    }
+
+    function updateToggleButton() {
+      if (block.classList.contains('swf-split')) {
+        toggleBtn.classList.remove('swf-hidden');
+        toggleBtn.textContent = '✕';
+        toggleBtn.title = (cfg && cfg.closeSplitTip) || 'Live-Vorschau schließen';
+      } else if (isPreviewTabActive() || replaceEdit) {
+        toggleBtn.classList.remove('swf-hidden');
+        toggleBtn.textContent = (cfg && cfg.openSplitLabel) || 'Splitview';
+        toggleBtn.title = (cfg && cfg.openSplitTip) || 'Splitview einblenden';
+      } else {
+        toggleBtn.classList.add('swf-hidden');
+      }
+    }
+
     function syncTabSelection(isSplit) {
       if (stdSplitLink) {
         if (isSplit) {
           if (editTab) editTab.classList.remove('selected');
           if (previewTab) previewTab.classList.remove('selected');
           stdSplitLink.classList.add('selected');
-        } else {
+        } else if (!replaceEdit || (previewTab && previewTab.classList.contains('selected'))) {
           stdSplitLink.classList.remove('selected');
         }
       }
@@ -564,7 +611,7 @@
           rweTop.visualTab.classList.remove('selected');
           rweTop.previewTab.classList.remove('selected');
           rweTop.splitLink.classList.add('selected');
-        } else {
+        } else if (!replaceEdit || rweTop.visualTab.classList.contains('selected') || rweTop.previewTab.classList.contains('selected')) {
           rweTop.splitLink.classList.remove('selected');
         }
       }
@@ -574,20 +621,23 @@
           rweBottom.visualTab.classList.remove('active');
           rweBottom.previewTab.classList.remove('active');
           rweBottom.splitLink.classList.add('active');
-        } else {
+        } else if (!replaceEdit || rweBottom.visualTab.classList.contains('active') || rweBottom.previewTab.classList.contains('active')) {
           rweBottom.splitLink.classList.remove('active');
         }
       }
     }
 
     function enableSplit(savePref) {
+      userShowPreviewTab = false;
       block.classList.add('swf-split');
       if (toolbar) toolbar.classList.remove('hidden');
       textarea.classList.remove('hidden');
       preview.classList.remove('hidden');
+      applyTabVisibility(true);
       syncTabSelection(true);
       syncHeight();
       renderPreview(true);
+      updateToggleButton();
       if (savePref) {
         try { localStorage.setItem(STORAGE_KEY, 'split'); } catch (e) { }
       }
@@ -599,14 +649,46 @@
       clearPreviewHighlight();
       clearEditorHighlight();
       block.classList.remove('swf-split');
+      applyTabVisibility(false);
       syncTabSelection(false);
       preview.style.height = '';
       preview.style.maxHeight = '';
       preview.style.minHeight = '';
+      updateToggleButton();
       if (saveEditPref) {
         try { localStorage.setItem(STORAGE_KEY, 'edit'); } catch (e) { }
       }
     }
+
+    toggleBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (block.classList.contains('swf-split')) {
+        userShowPreviewTab = true;
+        leaveSplit(true);
+        if (toolbar) toolbar.classList.remove('hidden');
+        textarea.classList.remove('hidden');
+        preview.classList.add('hidden');
+        if (!replaceEdit) {
+          if (rweBottom) rweBottom.textTab.click();
+          else if (rweTop) rweTop.textTab.click();
+          else if (editTab) editTab.classList.add('selected');
+        }
+        updateToggleButton();
+        textarea.focus();
+      } else {
+        userShowPreviewTab = false;
+        if (rweBottom && !rweBottom.textTab.classList.contains('active')) {
+          rweBottom.textTab.click();
+        } else if (rweTop && !rweTop.textTab.classList.contains('selected')) {
+          rweTop.textTab.click();
+        } else if (stdSplitLink && previewTab && previewTab.classList.contains('selected') && editTab) {
+          editTab.click();
+        }
+        enableSplit(true);
+        textarea.focus();
+      }
+    });
 
     function makeSplitTab(isRweBottom) {
       var li = document.createElement('li');
@@ -614,7 +696,7 @@
       link.href = '#';
       link.className = 'tab-split';
       if (isRweBottom) link.setAttribute('data-type', 'split');
-      link.textContent = (cfg && cfg.label) || 'Splitview';
+      link.textContent = tabLabel;
       if (cfg && cfg.tip) link.title = cfg.tip;
       li.appendChild(link);
       return { li: li, link: link };
@@ -647,14 +729,16 @@
           preview.classList.add('hidden');
           tabs.textTab.classList.add(activeCls);
         }
+        updateToggleButton();
       });
 
       tabs.visualTab.addEventListener('click', function () {
         tabs.previewTab.classList.remove(activeCls);
         if (block.classList.contains('swf-split')) {
-          leaveSplit(true);
+          leaveSplit(false);
           preview.classList.add('hidden');
         }
+        updateToggleButton();
       });
 
       tabs.previewTab.addEventListener('click', function () {
@@ -666,6 +750,7 @@
         tabs.visualTab.classList.remove(activeCls);
         tabs.splitLink.classList.remove(activeCls);
         tabs.previewTab.classList.add(activeCls);
+        updateToggleButton();
       });
     }
 
@@ -691,12 +776,24 @@
       bindRweTabs(rweBottom, 'active');
 
       if (block.classList.contains('swf-split')) {
+        applyTabVisibility(true);
         syncTabSelection(true);
+      } else {
+        applyTabVisibility(false);
+        if (replaceEdit && textTab.classList.contains('active')) {
+          created.link.classList.add('active');
+        }
       }
+      updateToggleButton();
 
       // Sync with RWE's async TinyMCE postInit -> _changeMode(defaultMode)
       new MutationObserver(function () {
-        if (!block.classList.contains('swf-split')) return;
+        if (!block.classList.contains('swf-split')) {
+          if (replaceEdit && textTab.classList.contains('active')) {
+            created.link.classList.add('active');
+          }
+          return;
+        }
         if (visualTab.classList.contains('active') || rwePreviewTab.classList.contains('active')) {
           leaveSplit(false);
           preview.classList.add('hidden');
@@ -735,11 +832,23 @@
       bindRweTabs(rweTop, 'selected');
 
       if (block.classList.contains('swf-split')) {
+        applyTabVisibility(true);
         syncTabSelection(true);
+      } else {
+        applyTabVisibility(false);
+        if (replaceEdit && textTab.classList.contains('selected')) {
+          created.link.classList.add('selected');
+        }
       }
+      updateToggleButton();
 
       new MutationObserver(function () {
-        if (!block.classList.contains('swf-split')) return;
+        if (!block.classList.contains('swf-split')) {
+          if (replaceEdit && textTab.classList.contains('selected')) {
+            created.link.classList.add('selected');
+          }
+          return;
+        }
         if (visualTab.classList.contains('selected') || rwePreviewTab.classList.contains('selected')) {
           leaveSplit(false);
           preview.classList.add('hidden');
@@ -773,6 +882,7 @@
           preview.classList.add('hidden');
           editTab.classList.add('selected');
         }
+        updateToggleButton();
       });
 
       previewTab.addEventListener('click', function () {
@@ -782,8 +892,17 @@
           textarea.classList.add('hidden');
           preview.classList.remove('hidden');
           previewTab.classList.add('selected');
+        } else {
+          if (stdSplitLink) stdSplitLink.classList.remove('selected');
         }
+        updateToggleButton();
       });
+
+      applyTabVisibility(false);
+      if (replaceEdit && editTab.classList.contains('selected')) {
+        stdSplitLink.classList.add('selected');
+      }
+      updateToggleButton();
     }
 
     // Check if RWE already initialized, and observe for late RWE initialization

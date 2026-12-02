@@ -11,7 +11,11 @@ de:
     help_base_path: "Absoluter Pfad auf dem Server, wo die Markdown-Dateien gespeichert werden."
     help_conflict_strategy: "Bestimmt, was passiert, wenn Datei und Datenbank unterschiedlich sind."
     label_live_preview: "Live-Split-Vorschau im Wiki-Editor"
-    help_live_preview: "Zeigt im Wiki-Editor einen Reiter „Split“, der Editor und Live-Vorschau nebeneinander darstellt (wie in HedgeDoc)."
+    help_live_preview: "Zeigt im Wiki-Editor einen Reiter „Splitview“, der Editor und Live-Vorschau nebeneinander darstellt (wie in HedgeDoc)."
+    label_live_preview_replace_edit: "Markdown-/Bearbeiten-Reiter ersetzen"
+    help_live_preview_replace_edit: "Ersetzt den reinen Markdown-/Bearbeiten-Reiter durch die Splitview (Reiter heißt „Bearbeiten“). Über das Schwebemenü im Editor/Preview lässt sich die Live-Vorschau jederzeit ein- und ausblenden."
+    label_live_preview_replace_preview: "Vorschau-Reiter ersetzen"
+    help_live_preview_replace_preview: "Blendet den separaten „Vorschau“-Reiter aus, solange die Live-Vorschau im Splitview aktiv ist."
     
     # Ordner-Zuweisung
     folder_assignment_title: "Ordner zuordnen"
@@ -205,8 +209,12 @@ de:
 
     live_preview:
       tab: "Splitview"
+      edit_tab: "Bearbeiten"
       tip: "Editor und Live-Vorschau nebeneinander anzeigen"
       divider_tip: "Ziehen zum Verschieben · Doppelklick für 50/50"
+      close_split_tip: "Live-Vorschau schließen (zum separaten Vorschau-Reiter wechseln)"
+      open_split_tip: "Live-Vorschau (Splitview) einblenden"
+      open_split_label: "Splitview"
     
     folder_ui:
       title_global:

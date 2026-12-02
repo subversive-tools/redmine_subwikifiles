@@ -12,7 +12,9 @@ Redmine::Plugin.register :redmine_subwikifiles do
     'base_path' => '/var/lib/redmine/wiki_files',
     'enabled' => false,
     'conflict_strategy' => 'file_wins',
-    'live_preview' => '1'
+    'live_preview' => '1',
+    'live_preview_replace_edit' => '0',
+    'live_preview_replace_preview' => '0'
   }, partial: 'settings/redmine_subwikifiles_settings'
   
   # Permission module for project-level settings and management
@@ -71,6 +73,14 @@ module RedmineSubwikifiles
   def self.live_preview_enabled?
     val = Setting.plugin_redmine_subwikifiles['live_preview']
     val.nil? ? true : ActiveModel::Type::Boolean.new.cast(val)
+  end
+
+  def self.live_preview_replace_edit?
+    ActiveModel::Type::Boolean.new.cast(Setting.plugin_redmine_subwikifiles['live_preview_replace_edit'])
+  end
+
+  def self.live_preview_replace_preview?
+    ActiveModel::Type::Boolean.new.cast(Setting.plugin_redmine_subwikifiles['live_preview_replace_preview'])
   end
 
   # Temporarily suppresses automatic model/controller sync callbacks in the current thread

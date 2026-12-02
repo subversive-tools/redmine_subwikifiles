@@ -11,7 +11,11 @@ en:
     help_base_path: "Absolute path on the server where Markdown files will be stored."
     help_conflict_strategy: "Determines what happens when file and database differ."
     label_live_preview: "Live split preview in wiki editor"
-    help_live_preview: "Adds a 'Split' tab to the wiki editor showing the editor and live preview side by side (like HedgeDoc)."
+    help_live_preview: "Adds a 'Splitview' tab to the wiki editor showing the editor and live preview side by side (like HedgeDoc)."
+    label_live_preview_replace_edit: "Replace Markdown / Edit tab"
+    help_live_preview_replace_edit: "Replaces the plain Markdown/Edit tab with Splitview (tab label becomes 'Edit'). Users can still toggle the live preview on or off via the floating button."
+    label_live_preview_replace_preview: "Replace Preview tab"
+    help_live_preview_replace_preview: "Hides the separate 'Preview' tab while live split preview is active."
     
     # Folder assignment
     folder_assignment_title: "Assign Folders"
@@ -205,8 +209,12 @@ en:
 
     live_preview:
       tab: "Splitview"
+      edit_tab: "Edit"
       tip: "Show editor and live preview side by side"
       divider_tip: "Drag to resize · Double-click for 50/50"
+      close_split_tip: "Close live preview (switch to separate Preview tab)"
+      open_split_tip: "Show live split preview"
+      open_split_label: "Splitview"
     
     folder_ui:
       title_global:
