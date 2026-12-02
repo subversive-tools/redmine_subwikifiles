@@ -28,14 +28,14 @@
   width: 24px;
   height: 24px;
   padding: 0;
-  color: var(--uzh-blue, var(--oc-blue-7, #169));
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid var(--uzh-blue-border, rgba(27, 31, 36, 0.18));
-  border-radius: 4px;
+  color: var(--uzh-grey-dark, #333333);
+  background: transparent;
+  border: 1px solid var(--uzh-grey-border, #d0d7de);
+  border-radius: calc(var(--uzh-radius, 5px) * 0.85);
+  opacity: 0.85;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-  backdrop-filter: blur(4px);
-  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+  box-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
 .jstBlock .swf-split-toggle svg {
@@ -44,11 +44,11 @@
   display: block;
 }
 
-.jstBlock .swf-split-toggle:hover,
-.jstBlock .swf-split-toggle.swf-active {
-  color: var(--uzh-blue-dark, var(--oc-blue-8, #001E7C));
-  background: var(--uzh-blue-soft, #F5F5FB);
-  border-color: var(--uzh-blue, var(--oc-blue-7, #169));
+.jstBlock .swf-split-toggle:hover {
+  color: var(--uzh-grey-dark, #111111);
+  background: transparent;
+  border-color: var(--uzh-grey-mid, #adb5bd);
+  opacity: 1;
 }
 
 .jstBlock .swf-split-toggle.swf-hidden {
@@ -56,16 +56,16 @@
 }
 
 html[data-uzh-dark="true"] .jstBlock .swf-split-toggle {
-  color: var(--uzh-blue-link-bright, var(--oc-blue-5, #58a6ff));
-  background: rgba(33, 38, 45, 0.9);
-  border-color: rgba(240, 246, 252, 0.18);
+  color: #c9d1d9;
+  background: transparent;
+  border-color: rgba(240, 246, 252, 0.2);
 }
 
-html[data-uzh-dark="true"] .jstBlock .swf-split-toggle:hover,
-html[data-uzh-dark="true"] .jstBlock .swf-split-toggle.swf-active {
-  color: var(--uzh-blue-link-bright, var(--oc-blue-5, #58a6ff));
-  background: #21262d;
-  border-color: var(--uzh-blue-link-bright, var(--oc-blue-5, #58a6ff));
+html[data-uzh-dark="true"] .jstBlock .swf-split-toggle:hover {
+  color: #f0f6fc;
+  background: transparent;
+  border-color: rgba(240, 246, 252, 0.4);
+  opacity: 1;
 }
 
 .jstBlock.swf-split .jstEditor textarea.wiki-edit {
@@ -151,12 +151,14 @@ html[data-uzh-dark="true"] .jstBlock .swf-split-toggle.swf-active {
 .jstBlock.swf-split .jstEditor .wiki-preview.swf-split-preview.swf-updating {
   opacity: 0.92;
 }
+
 .jstBlock.swf-split .jstEditor .wiki-preview.swf-split-preview mark.swf-sel-highlight {
   background-color: rgba(255, 213, 79, 0.5);
   color: inherit;
   border-radius: 2px;
   padding: 0;
 }
+
 .jstBlock .swf-textarea-mirror {
   display: none;
   position: absolute;
@@ -171,22 +173,25 @@ html[data-uzh-dark="true"] .jstBlock .swf-split-toggle.swf-active {
   z-index: 2;
   margin: 0;
 }
+
 .jstBlock.swf-split .swf-textarea-mirror.swf-active {
   display: block;
 }
+
 .jstBlock.swf-split .swf-textarea-mirror mark.swf-sel-highlight {
   background-color: rgba(255, 213, 79, 0.45);
   color: transparent;
   border-radius: 2px;
   padding: 0;
 }
+
 ::highlight(swf-sel-highlight) {
   background-color: rgba(255, 213, 79, 0.5);
   color: inherit;
 }
 
 /* Ensure body-appended jQuery UI menus (e.g. additionals macro dropdown) stack above editor/preview */
-body > ul.ui-menu {
+body>ul.ui-menu {
   z-index: 100;
 }
 
