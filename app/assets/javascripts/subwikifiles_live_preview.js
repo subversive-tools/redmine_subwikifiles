@@ -82,12 +82,12 @@
     var HIGHLIGHT_NAME = 'swf-sel-highlight';
     var tabLabel = (cfg && cfg.label) || 'Bearbeiten';
 
-    // Corner collapse/expand icon button (top-right of preview/editor)
-    var ICON_COLLAPSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.5v11"/><path d="M5.5 4.5 9.5 8l-4 3.5"/><path d="M2.5 8h7"/></svg>';
-    var ICON_EXPAND = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5v11"/><path d="M10.5 4.5 6.5 8l4 3.5"/><path d="M13.5 8h-7"/></svg>';
+    // Corner preview-columns + eye icon button (top-right of preview/editor)
+    var ICON_PREVIEW_COLUMNS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 13H3.2A1.2 1.2 0 0 1 2 11.8V3.2A1.2 1.2 0 0 1 3.2 2h9.6A1.2 1.2 0 0 1 14 3.2v4"/><path d="M8 2v11"/><path d="M8.8 11.5c.8-1.5 1.8-2.1 3-2.1s2.2.6 3 2.1c-.8 1.5-1.8 2.1-3 2.1s-2.2-.6-3-2.1z"/><circle cx="11.8" cy="11.5" r="0.9" fill="currentColor" stroke="none"/></svg>';
     var toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
     toggleBtn.className = 'swf-split-toggle';
+    toggleBtn.innerHTML = ICON_PREVIEW_COLUMNS;
     editor.appendChild(toggleBtn);
 
     function clearPreviewHighlight() {
@@ -575,12 +575,12 @@
     function updateToggleButton() {
       if (block.classList.contains('swf-split')) {
         toggleBtn.classList.remove('swf-hidden');
-        toggleBtn.innerHTML = ICON_COLLAPSE;
-        toggleBtn.title = (cfg && cfg.closeSplitTip) || 'Vorschau nach rechts wegklappen';
+        toggleBtn.classList.add('swf-active');
+        toggleBtn.title = (cfg && cfg.closeSplitTip) || 'Vorschau-Spalte ausblenden';
       } else {
         toggleBtn.classList.remove('swf-hidden');
-        toggleBtn.innerHTML = ICON_EXPAND;
-        toggleBtn.title = (cfg && cfg.openSplitTip) || 'Vorschau wieder aufklappen';
+        toggleBtn.classList.remove('swf-active');
+        toggleBtn.title = (cfg && cfg.openSplitTip) || 'Vorschau-Spalte einblenden';
       }
     }
 

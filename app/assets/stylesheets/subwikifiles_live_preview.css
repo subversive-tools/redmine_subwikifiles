@@ -45,7 +45,8 @@
   display: block;
 }
 
-.jstBlock .swf-split-toggle:hover {
+.jstBlock .swf-split-toggle:hover,
+.jstBlock .swf-split-toggle.swf-active {
   color: #0969da;
   background: #ffffff;
   border-color: rgba(9, 105, 218, 0.45);
@@ -61,7 +62,8 @@ html[data-uzh-dark="true"] .jstBlock .swf-split-toggle {
   border-color: rgba(240, 246, 252, 0.18);
 }
 
-html[data-uzh-dark="true"] .jstBlock .swf-split-toggle:hover {
+html[data-uzh-dark="true"] .jstBlock .swf-split-toggle:hover,
+html[data-uzh-dark="true"] .jstBlock .swf-split-toggle.swf-active {
   color: #58a6ff;
   background: #21262d;
   border-color: rgba(88, 166, 255, 0.45);
