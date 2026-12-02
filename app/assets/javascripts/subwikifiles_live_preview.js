@@ -559,7 +559,7 @@
     }
 
     function applyTabVisibility(isSplit) {
-      var hidePreview = isSplit || (replacePreview && !userShowPreviewTab);
+      var hidePreview = !!isSplit;
       if (stdSplitLink) {
         if (editTab && editTab.parentNode) editTab.parentNode.style.display = replaceEdit ? 'none' : '';
         if (previewTab && previewTab.parentNode) previewTab.parentNode.style.display = hidePreview ? 'none' : '';
