@@ -941,8 +941,18 @@
       });
     }
 
-      if (typeof ResizeObserver !== 'undefined') {
+      function ensureVisible() {
+      var tabsEl = block.querySelector('.jstTabs');
+      if (tabsEl && window.getComputedStyle(tabsEl).visibility === 'hidden') tabsEl.style.visibility = 'visible';
+      if (toolbar && window.getComputedStyle(toolbar).visibility === 'hidden') toolbar.style.visibility = 'visible';
+      if (window.getComputedStyle(editor).visibility === 'hidden') editor.style.visibility = 'visible';
+    }
+
+    setTimeout(ensureVisible, 150);
+
+    if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(function () {
+        ensureVisible();
         syncHeight();
         if (block.classList.contains('swf-split') && textarea.offsetHeight > 0 && lastSent === null) {
           renderPreview(true);
