@@ -208,13 +208,13 @@ de:
       status_tip_index: "Wiki und Dateien abgleichen"
 
     live_preview:
-      tab: "Splitview"
+      tab: "Bearbeiten"
       edit_tab: "Bearbeiten"
-      tip: "Editor und Live-Vorschau nebeneinander anzeigen"
+      tip: "Editor mit Live-Vorschau"
       divider_tip: "Ziehen zum Verschieben · Doppelklick für 50/50"
-      close_split_tip: "Live-Vorschau schließen (zum separaten Vorschau-Reiter wechseln)"
-      open_split_tip: "Live-Vorschau (Splitview) einblenden"
-      open_split_label: "Splitview"
+      close_split_tip: "Vorschau nach rechts wegklappen"
+      open_split_tip: "Vorschau wieder aufklappen"
+      open_split_label: "Vorschau"
     
     folder_ui:
       title_global:

@@ -208,13 +208,13 @@ en:
       status_tip_index: "Synchronize wiki and files"
 
     live_preview:
-      tab: "Splitview"
+      tab: "Edit"
       edit_tab: "Edit"
-      tip: "Show editor and live preview side by side"
+      tip: "Editor with live preview"
       divider_tip: "Drag to resize · Double-click for 50/50"
-      close_split_tip: "Close live preview (switch to separate Preview tab)"
-      open_split_tip: "Show live split preview"
-      open_split_label: "Splitview"
+      close_split_tip: "Collapse preview to the right"
+      open_split_tip: "Expand preview"
+      open_split_label: "Preview"
     
     folder_ui:
       title_global:

@@ -11,43 +11,40 @@ module RedmineSubwikifiles
 
     def view_layouts_base_html_head(context = {})
       controller = context[:controller]
-      return '' unless controller && controller.class.name == 'WikiController'
-      return '' unless %w[show index edit update].include?(controller.action_name)
-
-      project = controller.instance_variable_get(:@project)
-      return '' unless project && project.wiki
-      return '' unless User.current.allowed_to?(:edit_wiki_pages, project)
-      return '' unless ProjectSync.enabled_for?(project)
-
+      return '' unless controller
       view = context[:hook_caller]
-      page = controller.instance_variable_get(:@page)
-      # In Redmine, opening a non-existent wiki page routes to WikiController#show,
-      # which internally invokes #edit and renders the 'edit' template while action_name remains 'show'.
-      is_editing = controller.action_name == 'edit' ||
-                   controller.action_name == 'update' ||
-                   (controller.action_name == 'show' && (!page&.persisted? || !controller.instance_variable_get(:@text).nil?))
-      if is_editing
-        return '' unless RedmineSubwikifiles.live_preview_enabled?
+      head_html = ''.html_safe
 
+      if RedmineSubwikifiles.live_preview_enabled? && view
         live_cfg = {
           token: controller.send(:form_authenticity_token),
           label: I18n.t('redmine_subwikifiles.live_preview.tab'),
-          editLabel: I18n.t('redmine_subwikifiles.live_preview.edit_tab'),
           tip: I18n.t('redmine_subwikifiles.live_preview.tip'),
           dividerTip: I18n.t('redmine_subwikifiles.live_preview.divider_tip'),
           closeSplitTip: I18n.t('redmine_subwikifiles.live_preview.close_split_tip'),
-          openSplitTip: I18n.t('redmine_subwikifiles.live_preview.open_split_tip'),
-          openSplitLabel: I18n.t('redmine_subwikifiles.live_preview.open_split_label'),
-          replaceEdit: RedmineSubwikifiles.live_preview_replace_edit?,
-          replacePreview: RedmineSubwikifiles.live_preview_replace_preview?
+          openSplitTip: I18n.t('redmine_subwikifiles.live_preview.open_split_tip')
         }
-        return view.content_tag(:style, self.class.asset('stylesheets/subwikifiles_live_preview.css').html_safe) +
+        head_html += view.content_tag(:style, self.class.asset('stylesheets/subwikifiles_live_preview.css').html_safe) +
           view.javascript_tag("window.SWF_LIVE_PREVIEW = #{live_cfg.to_json};\n#{self.class.asset('javascripts/subwikifiles_live_preview.js')}")
       end
 
+      return head_html unless controller.class.name == 'WikiController'
+      return head_html unless %w[show index].include?(controller.action_name)
+
+      project = controller.instance_variable_get(:@project)
+      return head_html unless project && project.wiki
+      return head_html unless User.current.allowed_to?(:edit_wiki_pages, project)
+      return head_html unless ProjectSync.enabled_for?(project)
+
+      page = controller.instance_variable_get(:@page)
+      # In Redmine, opening a non-existent wiki page routes to WikiController#show,
+      # which internally invokes #edit and renders the 'edit' template while action_name remains 'show'.
+      is_editing = controller.action_name == 'show' && (!page&.persisted? || !controller.instance_variable_get(:@text).nil?)
+      return head_html if is_editing
+
       page = nil unless controller.action_name == 'show' && page && page.persisted?
       # Only on the current version of a page
-      return '' if page && controller.params[:version].present?
+      return head_html if page && controller.params[:version].present?
 
       status = page_status(project, page)
       new_files = 0

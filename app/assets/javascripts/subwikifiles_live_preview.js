@@ -80,15 +80,14 @@
     var syncingSelection = false;
     var highlightMarks = [];
     var HIGHLIGHT_NAME = 'swf-sel-highlight';
-    var replaceEdit = !!(cfg && cfg.replaceEdit);
-    var replacePreview = !!(cfg && cfg.replacePreview);
-    var tabLabel = replaceEdit ? ((cfg && cfg.editLabel) || 'Bearbeiten') : ((cfg && cfg.label) || 'Splitview');
-    var userShowPreviewTab = false;
+    var tabLabel = (cfg && cfg.label) || 'Bearbeiten';
 
-    // Floating toggle button (top-right of preview/editor) to switch between live splitview and separate preview
+    // Corner collapse/expand icon button (top-right of preview/editor)
+    var ICON_COLLAPSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.5v11"/><path d="M5.5 4.5 9.5 8l-4 3.5"/><path d="M2.5 8h7"/></svg>';
+    var ICON_EXPAND = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5v11"/><path d="M10.5 4.5 6.5 8l4 3.5"/><path d="M13.5 8h-7"/></svg>';
     var toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
-    toggleBtn.className = 'swf-split-toggle swf-hidden';
+    toggleBtn.className = 'swf-split-toggle';
     editor.appendChild(toggleBtn);
 
     function clearPreviewHighlight() {
@@ -558,99 +557,90 @@
       timer = setTimeout(function () { renderPreview(false); }, DEBOUNCE_MS);
     }
 
-    function applyTabVisibility(isSplit) {
-      var hidePreview = !!isSplit;
+    function applyTabVisibility() {
       if (stdSplitLink) {
-        if (editTab && editTab.parentNode) editTab.parentNode.style.display = replaceEdit ? 'none' : '';
-        if (previewTab && previewTab.parentNode) previewTab.parentNode.style.display = hidePreview ? 'none' : '';
+        if (editTab && editTab.parentNode) editTab.parentNode.style.display = 'none';
+        if (previewTab && previewTab.parentNode) previewTab.parentNode.style.display = 'none';
       }
       if (rweTop) {
-        if (rweTop.textTab && rweTop.textTab.parentNode) rweTop.textTab.parentNode.style.display = replaceEdit ? 'none' : '';
-        if (rweTop.previewTab && rweTop.previewTab.parentNode) rweTop.previewTab.parentNode.style.display = hidePreview ? 'none' : '';
+        if (rweTop.textTab && rweTop.textTab.parentNode) rweTop.textTab.parentNode.style.display = 'none';
+        if (rweTop.previewTab && rweTop.previewTab.parentNode) rweTop.previewTab.parentNode.style.display = 'none';
       }
       if (rweBottom) {
-        if (rweBottom.textTab && rweBottom.textTab.parentNode) rweBottom.textTab.parentNode.style.display = replaceEdit ? 'none' : '';
-        if (rweBottom.previewTab && rweBottom.previewTab.parentNode) rweBottom.previewTab.parentNode.style.display = hidePreview ? 'none' : '';
+        if (rweBottom.textTab && rweBottom.textTab.parentNode) rweBottom.textTab.parentNode.style.display = 'none';
+        if (rweBottom.previewTab && rweBottom.previewTab.parentNode) rweBottom.previewTab.parentNode.style.display = 'none';
       }
-    }
-
-    function isPreviewTabActive() {
-      if (previewTab && previewTab.classList.contains('selected')) return true;
-      if (rweTop && rweTop.previewTab.classList.contains('selected')) return true;
-      if (rweBottom && rweBottom.previewTab.classList.contains('active')) return true;
-      return false;
     }
 
     function updateToggleButton() {
       if (block.classList.contains('swf-split')) {
         toggleBtn.classList.remove('swf-hidden');
-        toggleBtn.textContent = '✕';
-        toggleBtn.title = (cfg && cfg.closeSplitTip) || 'Live-Vorschau schließen';
-      } else if (isPreviewTabActive() || replaceEdit) {
-        toggleBtn.classList.remove('swf-hidden');
-        toggleBtn.textContent = (cfg && cfg.openSplitLabel) || 'Splitview';
-        toggleBtn.title = (cfg && cfg.openSplitTip) || 'Splitview einblenden';
+        toggleBtn.innerHTML = ICON_COLLAPSE;
+        toggleBtn.title = (cfg && cfg.closeSplitTip) || 'Vorschau nach rechts wegklappen';
       } else {
-        toggleBtn.classList.add('swf-hidden');
+        toggleBtn.classList.remove('swf-hidden');
+        toggleBtn.innerHTML = ICON_EXPAND;
+        toggleBtn.title = (cfg && cfg.openSplitTip) || 'Vorschau wieder aufklappen';
       }
     }
 
-    function syncTabSelection(isSplit) {
+    function syncTabSelection(isEditActive) {
       if (stdSplitLink) {
-        if (isSplit) {
+        if (isEditActive) {
           if (editTab) editTab.classList.remove('selected');
           if (previewTab) previewTab.classList.remove('selected');
           stdSplitLink.classList.add('selected');
-        } else if (!replaceEdit || (previewTab && previewTab.classList.contains('selected'))) {
+        } else {
           stdSplitLink.classList.remove('selected');
         }
       }
       if (rweTop) {
-        if (isSplit) {
+        if (isEditActive) {
           rweTop.textTab.classList.remove('selected');
           rweTop.visualTab.classList.remove('selected');
           rweTop.previewTab.classList.remove('selected');
           rweTop.splitLink.classList.add('selected');
-        } else if (!replaceEdit || rweTop.visualTab.classList.contains('selected') || rweTop.previewTab.classList.contains('selected')) {
+        } else {
           rweTop.splitLink.classList.remove('selected');
         }
       }
       if (rweBottom) {
-        if (isSplit) {
+        if (isEditActive) {
           rweBottom.textTab.classList.remove('active');
           rweBottom.visualTab.classList.remove('active');
           rweBottom.previewTab.classList.remove('active');
           rweBottom.splitLink.classList.add('active');
-        } else if (!replaceEdit || rweBottom.visualTab.classList.contains('active') || rweBottom.previewTab.classList.contains('active')) {
+        } else {
           rweBottom.splitLink.classList.remove('active');
         }
       }
     }
 
     function enableSplit(savePref) {
-      userShowPreviewTab = false;
       block.classList.add('swf-split');
       if (toolbar) toolbar.classList.remove('hidden');
       textarea.classList.remove('hidden');
       preview.classList.remove('hidden');
-      applyTabVisibility(true);
+      applyTabVisibility();
       syncTabSelection(true);
       syncHeight();
-      renderPreview(true);
+      if (textarea.offsetParent !== null) {
+        renderPreview(true);
+      }
       updateToggleButton();
       if (savePref) {
         try { localStorage.setItem(STORAGE_KEY, 'split'); } catch (e) { }
       }
     }
 
-    function leaveSplit(saveEditPref) {
+    function leaveSplit(saveEditPref, keepEditSelected) {
       if (timer) { clearTimeout(timer); timer = null; }
       if (ctrl && typeof ctrl.abort === 'function') ctrl.abort();
       clearPreviewHighlight();
       clearEditorHighlight();
       block.classList.remove('swf-split');
-      applyTabVisibility(false);
-      syncTabSelection(false);
+      applyTabVisibility();
+      syncTabSelection(!!keepEditSelected);
       preview.style.height = '';
       preview.style.maxHeight = '';
       preview.style.minHeight = '';
@@ -664,26 +654,16 @@
       e.preventDefault();
       e.stopPropagation();
       if (block.classList.contains('swf-split')) {
-        userShowPreviewTab = true;
-        leaveSplit(true);
+        leaveSplit(true, true);
         if (toolbar) toolbar.classList.remove('hidden');
         textarea.classList.remove('hidden');
         preview.classList.add('hidden');
-        if (!replaceEdit) {
-          if (rweBottom) rweBottom.textTab.click();
-          else if (rweTop) rweTop.textTab.click();
-          else if (editTab) editTab.classList.add('selected');
-        }
-        updateToggleButton();
         textarea.focus();
       } else {
-        userShowPreviewTab = false;
         if (rweBottom && !rweBottom.textTab.classList.contains('active')) {
           rweBottom.textTab.click();
         } else if (rweTop && !rweTop.textTab.classList.contains('selected')) {
           rweTop.textTab.click();
-        } else if (stdSplitLink && previewTab && previewTab.classList.contains('selected') && editTab) {
-          editTab.click();
         }
         enableSplit(true);
         textarea.focus();
@@ -775,27 +755,22 @@
       };
       bindRweTabs(rweBottom, 'active');
 
-      if (block.classList.contains('swf-split')) {
-        applyTabVisibility(true);
+      applyTabVisibility();
+      if (block.classList.contains('swf-split') || textTab.classList.contains('active')) {
         syncTabSelection(true);
-      } else {
-        applyTabVisibility(false);
-        if (replaceEdit && textTab.classList.contains('active')) {
-          created.link.classList.add('active');
-        }
       }
       updateToggleButton();
 
       // Sync with RWE's async TinyMCE postInit -> _changeMode(defaultMode)
       new MutationObserver(function () {
         if (!block.classList.contains('swf-split')) {
-          if (replaceEdit && textTab.classList.contains('active')) {
-            created.link.classList.add('active');
+          if (textTab.classList.contains('active')) {
+            syncTabSelection(true);
           }
           return;
         }
         if (visualTab.classList.contains('active') || rwePreviewTab.classList.contains('active')) {
-          leaveSplit(false);
+          leaveSplit(false, false);
           preview.classList.add('hidden');
         } else if (textTab.classList.contains('active')) {
           syncTabSelection(true);
@@ -831,26 +806,21 @@
       };
       bindRweTabs(rweTop, 'selected');
 
-      if (block.classList.contains('swf-split')) {
-        applyTabVisibility(true);
+      applyTabVisibility();
+      if (block.classList.contains('swf-split') || textTab.classList.contains('selected')) {
         syncTabSelection(true);
-      } else {
-        applyTabVisibility(false);
-        if (replaceEdit && textTab.classList.contains('selected')) {
-          created.link.classList.add('selected');
-        }
       }
       updateToggleButton();
 
       new MutationObserver(function () {
         if (!block.classList.contains('swf-split')) {
-          if (replaceEdit && textTab.classList.contains('selected')) {
-            created.link.classList.add('selected');
+          if (textTab.classList.contains('selected')) {
+            syncTabSelection(true);
           }
           return;
         }
         if (visualTab.classList.contains('selected') || rwePreviewTab.classList.contains('selected')) {
-          leaveSplit(false);
+          leaveSplit(false, false);
           preview.classList.add('hidden');
         } else if (textTab.classList.contains('selected')) {
           syncTabSelection(true);
@@ -898,8 +868,8 @@
         updateToggleButton();
       });
 
-      applyTabVisibility(false);
-      if (replaceEdit && editTab.classList.contains('selected')) {
+      applyTabVisibility();
+      if (editTab.classList.contains('selected')) {
         stdSplitLink.classList.add('selected');
       }
       updateToggleButton();
@@ -971,19 +941,27 @@
       });
     }
 
-    if (typeof ResizeObserver !== 'undefined') {
-      new ResizeObserver(syncHeight).observe(textarea);
+      if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(function () {
+        syncHeight();
+        if (block.classList.contains('swf-split') && textarea.offsetHeight > 0 && lastSent === null) {
+          renderPreview(true);
+        }
+      }).observe(textarea);
     } else {
       window.addEventListener('resize', syncHeight);
       textarea.addEventListener('mouseup', syncHeight);
     }
 
-    // Restore user preference (default: split on wide screens for the main wiki editor)
+    // Restore user preference (default: split on wide screens for all wiki-edit fields)
     var saved = null;
     try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) { }
-    var isMainWikiEditor = textarea.id === 'content_text';
-    if ((saved === 'split' || (saved === null && isMainWikiEditor)) && window.innerWidth > 900) {
+    if (saved !== 'edit' && window.innerWidth > 900) {
       enableSplit(false);
+    } else {
+      applyTabVisibility();
+      syncTabSelection(true);
+      updateToggleButton();
     }
   }
 
@@ -994,6 +972,20 @@
     });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  function boot() {
+    init();
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      new MutationObserver(function (mutations) {
+        for (var i = 0; i < mutations.length; i++) {
+          if (mutations[i].addedNodes && mutations[i].addedNodes.length > 0) {
+            init();
+            break;
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();

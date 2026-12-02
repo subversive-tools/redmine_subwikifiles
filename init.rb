@@ -12,9 +12,7 @@ Redmine::Plugin.register :redmine_subwikifiles do
     'base_path' => '/var/lib/redmine/wiki_files',
     'enabled' => false,
     'conflict_strategy' => 'file_wins',
-    'live_preview' => '1',
-    'live_preview_replace_edit' => '0',
-    'live_preview_replace_preview' => '0'
+    'live_preview' => '1'
   }, partial: 'settings/redmine_subwikifiles_settings'
   
   # Permission module for project-level settings and management
@@ -69,18 +67,10 @@ module RedmineSubwikifiles
     project.self_and_ancestors.any? { |p| p.module_enabled?(:redmine_subwikifiles) }
   end
 
-  # Whether the HedgeDoc-style live split preview in the wiki editor is enabled (default: true)
+  # Whether the HedgeDoc-style live split preview in wiki editors is enabled (default: true)
   def self.live_preview_enabled?
     val = Setting.plugin_redmine_subwikifiles['live_preview']
     val.nil? ? true : ActiveModel::Type::Boolean.new.cast(val)
-  end
-
-  def self.live_preview_replace_edit?
-    ActiveModel::Type::Boolean.new.cast(Setting.plugin_redmine_subwikifiles['live_preview_replace_edit'])
-  end
-
-  def self.live_preview_replace_preview?
-    ActiveModel::Type::Boolean.new.cast(Setting.plugin_redmine_subwikifiles['live_preview_replace_preview'])
   end
 
   # Temporarily suppresses automatic model/controller sync callbacks in the current thread

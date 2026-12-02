@@ -32,34 +32,3 @@
   <br>
   <em class="info"><%= l('redmine_subwikifiles.help_live_preview') %></em>
 </p>
-
-<div id="swf_live_preview_options" style="padding-left: 20px; <%= RedmineSubwikifiles.live_preview_enabled? ? '' : 'display: none;' %>">
-  <p>
-    <label><%= l('redmine_subwikifiles.label_live_preview_replace_edit') %></label>
-    <%= hidden_field_tag 'settings[live_preview_replace_edit]', '0' %>
-    <%= check_box_tag 'settings[live_preview_replace_edit]', '1', RedmineSubwikifiles.live_preview_replace_edit?, id: 'settings_live_preview_replace_edit' %>
-    <br>
-    <em class="info"><%= l('redmine_subwikifiles.help_live_preview_replace_edit') %></em>
-  </p>
-
-  <p>
-    <label><%= l('redmine_subwikifiles.label_live_preview_replace_preview') %></label>
-    <%= hidden_field_tag 'settings[live_preview_replace_preview]', '0' %>
-    <%= check_box_tag 'settings[live_preview_replace_preview]', '1', RedmineSubwikifiles.live_preview_replace_preview?, id: 'settings_live_preview_replace_preview' %>
-    <br>
-    <em class="info"><%= l('redmine_subwikifiles.help_live_preview_replace_preview') %></em>
-  </p>
-</div>
-
-<script>
-  (function () {
-    var cb = document.getElementById('settings_live_preview');
-    var opts = document.getElementById('swf_live_preview_options');
-    if (!cb || !opts) return;
-    function sync() {
-      opts.style.display = cb.checked ? '' : 'none';
-    }
-    cb.addEventListener('change', sync);
-    sync();
-  })();
-</script>
