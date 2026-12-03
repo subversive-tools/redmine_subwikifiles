@@ -186,13 +186,19 @@ module RedmineSubwikifiles
     # Check whether a folder is linked to an existing active project in Redmine.
     def assigned_to_active_project?(folder_path, entry)
       meta_id = read_project_metadata_id(folder_path)
-      if meta_id.present?
-        return Project.active.exists?(identifier: meta_id)
+      if meta_id.present? && Project.active.exists?(identifier: meta_id)
+        return true
       end
 
       identifier = entry.downcase.gsub(/[^a-z0-9\-]/, '-').gsub(/\-+/, '-').gsub(/^\-|\-$/, '')
       scope = @project ? @project.children.active : Project.active.where(parent_id: nil)
-      scope.where(identifier: identifier).or(scope.where(name: entry)).exists?
+      matched = scope.where(identifier: identifier).or(scope.where(name: entry)).first
+      matched ||= scope.detect { |p| FileStorage.sanitize_folder_name(p.name) == entry }
+      return false unless matched
+
+      # Heal stale .project metadata if it pointed to an outdated/mismatched id
+      FileStorage.write_project_metadata(folder_path, matched) if meta_id.present?
+      true
     end
 
     def read_project_metadata_id(folder_path)

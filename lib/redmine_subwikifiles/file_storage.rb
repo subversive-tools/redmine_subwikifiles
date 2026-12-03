@@ -18,39 +18,22 @@ module RedmineSubwikifiles
     
     # Build the complete path for a project by searching for .project metadata files
     def build_project_path(project)
-      if project.parent
-        # Get parent path first
-        parent_path = build_project_path(project.parent)
-        # Search for subfolder with .project file matching this project's identifier
-        found_path = find_project_folder(parent_path, project.identifier)
-        return found_path if found_path
+      parent_path = project.parent ? build_project_path(project.parent) : @base_dir
 
-        # Check if a folder with the raw name exists (e.g. "Kroko isst Schoko")
-        raw_name_path = File.join(parent_path, project.name)
-        return raw_name_path if Dir.exist?(raw_name_path)
+      # Search for subfolder with .project file matching this project's identifier
+      found_path = find_project_folder(parent_path, project.identifier)
+      return found_path if found_path
 
-        # Fallback: check sanitized name for legacy folders
-        name_path = File.join(parent_path, self.class.sanitize_filename(project.name))
-        return name_path if Dir.exist?(name_path)
+      # Check if a folder with the safe raw name exists (strip path separators like '/')
+      raw_name_path = File.join(parent_path, self.class.sanitize_folder_name(project.name))
+      return raw_name_path if Dir.exist?(raw_name_path)
 
-        # Default for new folder creation: use raw name to preserve original naming
-        raw_name_path
-      else
-        # Top-level project: search in base_dir
-        found_path = find_project_folder(@base_dir, project.identifier)
-        return found_path if found_path
+      # Fallback: check sanitized name for legacy folders
+      name_path = File.join(parent_path, self.class.sanitize_filename(project.name))
+      return name_path if Dir.exist?(name_path)
 
-        # Check for existing folder by raw name
-        raw_name_path = File.join(@base_dir, project.name)
-        return raw_name_path if Dir.exist?(raw_name_path)
-
-        # Fallback: check sanitized name for legacy folders
-        name_path = File.join(@base_dir, self.class.sanitize_filename(project.name))
-        return name_path if Dir.exist?(name_path)
-
-        # Default for new folder creation: use raw name
-        raw_name_path
-      end
+      # Default for new folder creation: use safe raw name to preserve original naming
+      raw_name_path
     end
     
     # Find a folder containing a .project file with matching id
@@ -183,6 +166,11 @@ module RedmineSubwikifiles
       end
 
       nil
+    end
+
+    def self.sanitize_folder_name(name)
+      # Prevent path separators in project names (e.g. "A/B") from creating nested subfolders
+      name.to_s.gsub(/[\/\\\0]+/, '-').strip
     end
 
     def self.sanitize_filename(title)
